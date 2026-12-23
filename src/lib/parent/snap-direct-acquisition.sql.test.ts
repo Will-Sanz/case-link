@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -11,6 +12,7 @@ type Packet = { state: string; consentedAt: string; authorizationExpiresAt: stri
 const policy = "synthetic-policy-1", retention = "synthetic-retention-1", digest = "a".repeat(64);
 
 describe.skipIf(!modulePath)("closed SNAP direct-acquisition authority SQL (logic fixture only)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => { fixture = await createParentSqlFixture(modulePath!); });

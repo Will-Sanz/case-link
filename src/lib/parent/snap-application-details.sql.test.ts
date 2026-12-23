@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { snapFormSource } from "./snap-form-source";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_SOURCE, snapApplicationFieldsValueSchema } from "./snap-application-fields";
 import { fixtureIntake, fixtureMandate } from "./test-fixtures";
@@ -7,6 +9,7 @@ import { fixtureIntake, fixtureMandate } from "./test-fixtures";
 const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 const notice = "snap-application-details-2026-11-03.v1";
 describe.skipIf(!modulePath)("private SNAP application snapshots against PostgreSQL", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   let today: string;
   const users = [randomUUID(), randomUUID(), randomUUID()];
@@ -67,6 +70,27 @@ describe.skipIf(!modulePath)("private SNAP application snapshots against Postgre
     await fixture.admin.query("insert into public.app_users(id,email,role,is_active) values($1,'staff@example.invalid','admin',true)", [staff]);
   });
   afterAll(async () => { await fixture?.admin.end(); });
+
+  const { sourceCheckedAt, verifiedUntil } = snapFormSource().contract;
+  const opens = Date.parse(sourceCheckedAt), closes = Date.parse(verifiedUntil);
+  it.each([opens - 1, opens, opens + 1, closes - 1, closes, closes + 1, "today"] as const)(
+    "enforces the actual SQL source window at %s with all other synthetic gates open", async instant => {
+      const at = instant === "today" ? vi.getRealSystemTime() : instant;
+      const previous = Date.now();
+      vi.setSystemTime(at);
+      await fixture.admin.query("begin");
+      try {
+        await fixture.admin.query("update parent_private.processing_controls set approved_until=now()+interval '1 day'");
+        await gate();
+        const { rows } = await fixture.admin.query(`select parent_private.processing_enabled() processing,
+          parent_private.snap_details_collection_enabled() collection, clock_timestamp() observed`);
+        expect(rows[0]).toEqual({ processing: true, collection: at >= opens && at < closes, observed: new Date(at) });
+      } finally {
+        await fixture.admin.query("rollback");
+        vi.setSystemTime(previous);
+      }
+    },
+  );
 
   it("defaults collection closed independently of globally enabled processing", async () => {
     const request = await start();

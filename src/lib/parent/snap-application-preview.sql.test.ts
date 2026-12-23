@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
@@ -7,6 +8,7 @@ import { SNAP_PREVIEW_TEMPLATE_ID, SNAP_PREVIEW_TEMPLATE_VERSION, snapApplicatio
 import { SNAP_APPLICATION_SOURCE } from "./snap-application-fields";
 const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 describe.skipIf(!modulePath)("leased private SNAP previews against PostgreSQL", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const owners = new Map<string, string>();
   beforeAll(async () => {

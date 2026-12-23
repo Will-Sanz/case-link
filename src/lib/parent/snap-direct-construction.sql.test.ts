@@ -1,8 +1,8 @@
 import { SNAP_ES_TEMPLATE_ID, SNAP_EN_TEMPLATE_ID, SNAP_SPANISH_APPLICATION_SOURCE } from "./snap-form-source";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { createSnapProtectedSubmissionClient } from "./snap-sender-worker-client";
 import { runOneParentJob } from "./worker-runtime";
@@ -19,6 +19,7 @@ const recordSql = "select parent_private.parent_record_snap_direct_construction(
 const readSql = "select parent_private.parent_read_snap_direct_construction($1,$2,$3,$4) value";
 
 describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and non-cryptographic Vault double only)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => {
@@ -298,7 +299,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
   it.each(["withdrawal", "expiry"])("recovers an unsealed %s locator under new legitimate permission without reviving or backdating old consent", async event => {
     const s = await setup(event === "expiry" ? 1 : 300), original = (await discover(s)).rows[0].value;
     if (event === "withdrawal") await call("authenticated", "select public.parent_revoke_snap_direct_acquisition($1,$2)", [s.request, s.acquisition], s.owner);
-    else await delay(1100);
+    else vi.advanceTimersByTime(1100);
     await expect(discover(s)).rejects.toMatchObject({ code: "42501" });
     expect((await capture(s)).rows[0].value).toEqual({ packetId: s.packet, requestVersion: s.version, state: "unavailable", reason: "permission_or_file_unavailable" });
     await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=300");
@@ -382,6 +383,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
     if (["expired", "foreign_root", "consent", "reference"].includes(event)) {
       const child = (await fixture.admin.query("select to_jsonb(a) value from parent_private.snap_final_packet_authorizations a where id=$1", [s.authorization])).rows[0].value;
       // Privileged corruption fixture only: ordinary actors cannot mutate immutable authorization fields.
+      if (event === "expired") vi.advanceTimersByTime(2); // Keep issuance before the simulated past expiry.
       if (event === "foreign_root") child.acquisition_authorization_id = (await setup()).acquisition;
       if (event === "consent") child.consented_at = new Date(new Date(child.consented_at).getTime() - 1).toISOString();
       if (event === "reference") child.consent_reference = `snap-direct-entry:${randomUUID()}`;
@@ -481,7 +483,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
   });
   it("uses wall-clock expiry even in an earlier transaction without renewing evidence", async () => {
     const s = await setup(1); await stage(s); const before = await row(s);
-    await tx(async () => { await delay(1100); await expect(role("parent_snap_finalizer", contextSql, contextArgs(s))).rejects.toMatchObject({ code: "42501" }); await expect(role("parent_snap_finalizer", readSql, tuple(s))).rejects.toMatchObject({ code: "42501" }); });
+    await tx(async () => { vi.advanceTimersByTime(1100); await expect(role("parent_snap_finalizer", contextSql, contextArgs(s))).rejects.toMatchObject({ code: "42501" }); await expect(role("parent_snap_finalizer", readSql, tuple(s))).rejects.toMatchObject({ code: "42501" }); });
     expect(await row(s)).toEqual(before);
   });
   it("derives ownership from the actual request rather than a forged authorization owner", async () => {
@@ -532,7 +534,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
     const packet = (await fixture.admin.query("select vault_secret_id,expires_at from parent_private.snap_final_packets where id=$1", [s.packet])).rows[0];
     expect(new Date(packet.expires_at).getTime()).toBeGreaterThan(Date.now() + 10000);
     if (boundary === "duration") {
-      await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1"); await delay(1100);
+      await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1"); vi.advanceTimersByTime(1100);
     } else if (boundary === "root_revocation") {
       // Deliberate root-only fixture; ordinary withdrawal also revokes its linked child.
       await fixture.admin.query("update parent_private.snap_final_packet_authorizations set revoked_at=clock_timestamp() where id=$1", [s.acquisition]);
@@ -553,7 +555,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
     // Synthetic attempted state only: no parent Submit, real signature, provider action or agency receipt.
     await fixture.admin.query("update public.parent_operations set executed_at=clock_timestamp(),state='delivery_unknown' where id=$1", [operation]);
     const before = await row(s), packet = (await fixture.admin.query("select vault_secret_id,expires_at from parent_private.snap_final_packets where id=$1", [s.packet])).rows[0];
-    await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1,enabled=false,snap_details_enabled=false,snap_protected_enabled=false"); await delay(1100);
+    await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1,enabled=false,snap_details_enabled=false,snap_protected_enabled=false"); vi.advanceTimersByTime(1100);
     await call("parent_retention_worker", "select parent_private.parent_purge_snap_final_packets(100)");
     expect((await fixture.admin.query("select vault_secret_id,expires_at from parent_private.snap_final_packets where id=$1", [s.packet])).rows[0]).toEqual(packet);
     expect((await fixture.admin.query("select 1 from vault.secrets where id=$1", [packet.vault_secret_id])).rows).toHaveLength(1);
@@ -562,7 +564,7 @@ describe.skipIf(!modulePath)("closed SNAP construction SQL (non-PDF bytes and no
   it("does not apply a linked-only shortened bound to an unlinked legacy binary packet", async () => {
     const s = await setup(300, fixtureSnapApplication(new Date()), false); await stage(s, false);
     const packet = (await fixture.admin.query("select vault_secret_id,expires_at from parent_private.snap_final_packets where id=$1", [s.packet])).rows[0];
-    await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1,enabled=false,snap_details_enabled=false,snap_protected_enabled=false"); await delay(1100);
+    await fixture.admin.query("update parent_private.processing_controls set snap_protected_max_retention_seconds=1,enabled=false,snap_details_enabled=false,snap_protected_enabled=false"); vi.advanceTimersByTime(1100);
     await call("parent_retention_worker", "select parent_private.parent_purge_snap_final_packets(100)");
     expect((await fixture.admin.query("select vault_secret_id,expires_at from parent_private.snap_final_packets where id=$1", [s.packet])).rows[0]).toEqual(packet);
     expect((await fixture.admin.query("select 1 from vault.secrets where id=$1", [packet.vault_secret_id])).rows).toHaveLength(1);

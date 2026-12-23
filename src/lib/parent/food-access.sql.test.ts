@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { buildFoodAccessPlanBody, foodAccessPlanSchema, foodAccessReportSchema, SHARE_FOOD_ACCESS_PROGRAM } from "./food-access";
 import { buildFoodAccessAlternatives } from "./food-access-alternatives";
@@ -11,10 +12,12 @@ import type { SupportRequest } from "./domain";
 
 const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 describe.skipIf(!modulePath)("owned public food access through the real leased service (no model/provider)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const owner = randomUUID(), other = randomUUID(), sessions = new Map([owner, other].map(id => [id, randomUUID()]));
   const source = { objectid: 122, site_name: "Share Food Program Community Fridge & Pantry", address: "2901 W Hunting Park Ave", zip_code: "19129", status: "Active", category_type: "Community Fridge" };
   async function query(role: string, sql: string, values: unknown[] = [], user = owner) {
+    vi.advanceTimersByTime(1); // Distinguish consecutive reports and saved ZIP sources.
     await fixture.admin.query(`set role ${role}`);
     try {
       await fixture.admin.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ role, ...(role === "authenticated" ? { sub: user, session_id: sessions.get(user), amr: [{ method: "otp" }] } : {}) })]);

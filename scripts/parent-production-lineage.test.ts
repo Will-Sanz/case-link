@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { AssertionError } from "node:assert";
+import { fixtureFormTime } from "../src/lib/parent/form-test-clock";
 import { createParentSqlFixture } from "./parent-sql-fixture";
 import { lineageHash, executeLineageSql, installObservedProductionSchema, assertObservedProductionSchema, loadProductionLineage, validateProductionLineage, applyPendingProductionSources } from "./parent-production-lineage";
 import { rehearseParentProductionUpgrade, assertNativeLineageVault } from "./parent-production-lineage-cases";
@@ -46,8 +47,16 @@ it.skipIf(!modulePath)("refuses an observed schema missing the one-enabled-contr
   try{await fixture.admin.query('drop index parent_private.parent_one_snap_controlled_test');await expect(assertObservedProductionSchema(fixture.admin)).rejects.toThrow();}
   finally{await fixture.admin.query('rollback');}
 });
-it.skipIf(!modulePath)("upgrades all38 pending files from the observed parent lineage",async()=>{
-  expect(await rehearseParentProductionUpgrade(fixture.admin,{embedded:true})).toMatchObject({observedFunctions:25,ongoingInfinityPreserved:true,preSubmitReviewWithoutDispatch:true,publicDirectoryAndMixedIsolation:true,unknownDescriptionsResolved:true,descriptionRoutingReadOnly:true,modelCalls:0,providerCalls:0});
+it.skipIf(!modulePath)("upgrades all38 pending files from the observed parent lineage",async({ onTestFinished })=>{
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(fixtureFormTime) });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const db = {
+    query(sql: string, values?: unknown[]) {
+      vi.advanceTimersByTime(1); // Preserve report order even during a single event-loop turn.
+      return fixture.admin.query(sql, values);
+    },
+  };
+  expect(await rehearseParentProductionUpgrade(db,{embedded:true})).toMatchObject({observedFunctions:25,ongoingInfinityPreserved:true,preSubmitReviewWithoutDispatch:true,publicDirectoryAndMixedIsolation:true,unknownDescriptionsResolved:true,descriptionRoutingReadOnly:true,modelCalls:0,providerCalls:0});
 });
 
 it("uses the existing byte order for historical schema fingerprints, independent of host locale",()=>{

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ParentIntake } from "./intake";
+import { fixtureFormTime } from "@/lib/parent/form-test-clock";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "@/lib/parent/constants";
 import { SNAP_EN_TEMPLATE_ID, SNAP_ES_TEMPLATE_ID } from "@/lib/parent/snap-form-source";
 
@@ -23,6 +24,7 @@ const response = (body: unknown) => ({
   json: async () => body,
 });
 beforeEach(() => {
+  vi.setSystemTime(fixtureFormTime);
   navigation.push.mockClear();navigation.refresh.mockClear();
   vi.stubGlobal(
     "fetch",

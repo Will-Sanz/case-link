@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
 import { DOCUMENT_CONSENT_VERSION, SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
@@ -7,6 +8,7 @@ import { DOCUMENT_CONSENT_VERSION, SNAP_APPLICATION_NOTICE_VERSION } from "./con
 const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 type Owner = { id: string; session: string; request: string };
 describe.skipIf(!modulePath)("parent-purpose deletion after processing closes (SQL logic fixture)", () => {
+  useFormFixtureClock();
   let f: Awaited<ReturnType<typeof createParentSqlFixture>>;
   beforeAll(async () => { f = await createParentSqlFixture(modulePath!); });
   afterAll(async () => { await f?.admin.end(); });

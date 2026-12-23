@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -9,6 +10,7 @@ type Scope = { owner: string; request: string; snapshot: string; version: number
 type Context = { requestVersion: number; snapshotId: string; snapshotHash: string; source: Record<string, string>; applyingSubjectIds: string[] };
 
 describe.skipIf(!modulePath)("owned current SNAP preparation context SQL", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => { fixture = await createParentSqlFixture(modulePath!); });

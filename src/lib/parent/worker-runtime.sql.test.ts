@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { buildSupportPlan, requiredActions } from "./planning";
 import { fixtureIntake, fixtureMandate } from "./test-fixtures";
@@ -14,6 +15,7 @@ const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 describe.skipIf(!modulePath)(
   "worker runtime against the parent PostgreSQL migrations",
   () => {
+    useFormFixtureClock();
     it("persists exact dispatch, event, follow-up and unknown-delivery reconciliation through restricted RPCs", async () => {
       const fixture = await createParentSqlFixture(modulePath!);
       const admin = fixture.admin,
@@ -242,6 +244,7 @@ describe.skipIf(!modulePath)(
 
         // Two later checks may reuse the same agency reference; each has its own logical cycle.
         for (let cycle = 0; cycle < 2; cycle++) {
+          vi.advanceTimersByTime(1000);
           await admin.query(
             "update public.parent_operations set updated_at=now()-interval '2 days' where request_id=$1",
             [requestId],
