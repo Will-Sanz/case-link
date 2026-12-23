@@ -187,6 +187,7 @@ export type ServiceResult = {
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  usageComplete?: boolean;
 };
 const utilityNeeds: SupportNeed[] = ["electricity", "gas", "water"];
 const fieldQuestions: Record<string, { title: string; explanation: string }> = {
@@ -1668,5 +1669,6 @@ export async function runSupportService(input: {
     modelCalls: coordinated.modelCalls,
     inputTokens: coordinated.inputTokens,
     outputTokens: coordinated.outputTokens,
+    usageComplete: coordinated.usageComplete,
   };
 }

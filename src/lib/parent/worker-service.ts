@@ -58,23 +58,25 @@ export async function runParentWorkerService(
   try {
     do {
       if (signal?.aborted || healthFailed) break;
-      await runOneParentJob({ ...options, continuationOnly: !planningReady });
+      const plan = await runOneParentJob({ ...options, continuationOnly: !planningReady });
       if (signal?.aborted || healthFailed) break;
-      if (apiKey)
-        await runOneParentAssistantTurn({
-          database,
-          apiKey,
-          fetcher: options.fetcher,
-          now: options.now,
-        });
+      const model = { database, apiKey, fetcher: options.fetcher, now: options.now };
+      const assistant = apiKey ? await runOneParentAssistantTurn(model) : undefined;
       if (signal?.aborted || healthFailed) break;
-      if (apiKey) await runOneFoodDescriptionTurn({ database, apiKey, projectId: options.foodDescriptionProjectId, fetcher: options.fetcher, now: options.now });
+      const description = apiKey
+        ? await runOneFoodDescriptionTurn({ ...model, projectId: options.foodDescriptionProjectId })
+        : undefined;
       if (signal?.aborted || healthFailed) break;
-      if (!signal?.aborted && options.notifications)
-        await runOneParentNotification({ ...options.notifications, database });
-      if (!options.watch || signal?.aborted) break;
+      const notification = options.notifications
+        ? await runOneParentNotification({ ...options.notifications, database })
+        : undefined;
+      if (!options.watch || signal?.aborted || healthFailed) break;
+      // One serial turn per queue. Cap busy polling at four passes per second.
+      const states = [plan.state, assistant?.state, description, notification];
+      const busy = states.includes("saved") || states.includes("sent");
+      const backoff = plan.usageComplete === false || states.includes("failed") || states.includes("delivery_unknown");
       try {
-        await delay(5000, undefined, { signal });
+        await delay(busy && !backoff ? 250 : 5000, undefined, { signal });
       } catch (error) {
         if (!signal?.aborted) throw error;
       }

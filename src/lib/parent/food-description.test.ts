@@ -161,12 +161,20 @@ describe("unwired optional food-description contract", () => {
     const result = validate({ ...selection(), needIds: ["food_now"], selections: [selection().selections[0]] }, current, buildFoodDescriptionProjection(input, current, now));
     expect(result.needIds).toEqual(["food_now"]); expect(result.questionIds).toEqual([]);
   });
+  it("projects the effective review date used at start, without extending old drafts or unverified routes", () => {
+    const empty = context({ facts: {} });
+    const before = buildFoodDescriptionProjection(input, empty, new Date("2026-12-22T23:59:59Z"));
+    const current = buildFoodDescriptionProjection(input, empty, new Date("2026-12-24T03:00:00Z"));
+    expect(before.candidates).toEqual([]);
+    expect(current.candidates.some(item => item.programId === "snap-pa")).toBe(true);
+    expect(current.candidates.every(item => item.programId !== "uesf-benefits" && item.sourceCheckedAt === "2026-12-23")).toBe(true);
+  });
   it("keeps out-of-area and stale source routes as manual options without an eligibility rejection", () => {
     const current = context({ facts: { zip: { value: "94103", ...dates } } });
     const projected = buildFoodDescriptionProjection(input, current, now); expect(projected.candidates).toEqual([]);
     const result = validate({ ...selection(), selections: [] }, current, projected);
     expect(result.state).toBe("manual"); expect(result.executionGranted).toBe(false);
-    expect(buildFoodDescriptionProjection(input, context({ facts: {} }), new Date("2027-01-01T00:00:00Z")).candidates).toEqual([]);
+    expect(buildFoodDescriptionProjection(input, context({ facts: {} }), new Date("2027-01-23T00:00:00Z")).candidates).toEqual([]);
   });
 });
 

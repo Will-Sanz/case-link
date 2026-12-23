@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { coordinateSupport } from "../src/lib/parent/coordinator";
+import { coordinateSupport, coordinatorUsage } from "../src/lib/parent/coordinator";
 import { type SupportNeed } from "../src/lib/parent/domain";
 import { getProgram } from "../src/lib/parent/programs";
 import {
@@ -155,13 +155,14 @@ export async function runParentLiveSmoke(
           }
           const response = await fetcher(url, { ...init, redirect: "error" });
           const data = await response.clone().json();
+          const usage = coordinatorUsage(data.usage, inputTokens + outputTokens);
           providerCalls.push({
             caseId: test.id,
             status: response.status,
             model: data.model ?? null,
             responseStatus: data.status ?? null,
             projectHeaderPresent: response.headers.has("openai-project"),
-            usage: data.usage ?? null,
+            usage,
             errorCode:
               typeof data.error?.code === "string" ? data.error.code : null,
             output: Array.isArray(data.output)
@@ -175,10 +176,10 @@ export async function runParentLiveSmoke(
                 }))
               : [],
           });
-          if (typeof data.usage?.input_tokens === "number")
-            inputTokens += data.usage.input_tokens;
-          if (typeof data.usage?.output_tokens === "number")
-            outputTokens += data.usage.output_tokens;
+          if (usage) {
+            inputTokens += usage.input_tokens;
+            outputTokens += usage.output_tokens;
+          }
           return response;
         },
       });
@@ -201,6 +202,7 @@ export async function runParentLiveSmoke(
           }),
       );
       if (observations.length) {
+        assert(observations.every((call) => call.usage !== null), "model_usage_unknown");
         for (const need of test.intake.needs)
           assert(
             selected.some((selection) => selection.need === need),
@@ -287,6 +289,8 @@ async function main() {
   const manifest = [
     "scripts/run-parent-live-smoke.ts",
     "src/lib/parent/coordinator.ts",
+    "src/lib/parent/current-intake-fields.ts",
+    "src/lib/parent/policy.ts",
     "src/lib/parent/domain.ts",
     "src/lib/parent/planning.ts",
     "src/lib/parent/programs.ts",

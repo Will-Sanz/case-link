@@ -2,7 +2,7 @@ import { z } from "zod";
 import { hasExcludedAssistantInformation } from "./assistant-contract";
 import { actionSchema, needSchema, outcomeSchema } from "./domain";
 import { assessFoodSupport, foodAssessmentQuestionReasons, foodAssessmentSchema, type FoodAssessmentAnswers, type FoodRecommendation } from "./food-assessment";
-import { getProgramsForNeeds, programRoutingIssue, supportsInitialServiceDelivery } from "./programs";
+import { getProgramsForNeeds, programReviewDate, programRoutingIssue, supportsInitialServiceDelivery } from "./programs";
 
 // Passing these guards is not permission to collect prose or call a processor; durable callers have separate closed gates.
 export const foodDescriptionNeedSchema = needSchema.extract(["food_now", "snap_new", "snap_pending", "snap_renewal", "snap_problem"]);
@@ -96,7 +96,7 @@ export function buildFoodDescriptionProjection(input: unknown, trustedContext: u
   const facts = currentFacts(context.facts, now), zip = facts.zip?.value;
   const candidates = foodDescriptionNeedSchema.options.flatMap(need => getProgramsForNeeds([need])
     .filter(program => context.programIds.includes(program.id as z.infer<typeof programId>) && !programRoutingIssue(program, zip, now))
-    .map(program => ({ need, programId: program.id as z.infer<typeof programId>, sourceCheckedAt: program.sourceCheckedAt,
+    .map(program => ({ need, programId: program.id as z.infer<typeof programId>, sourceCheckedAt: programReviewDate(program, now),
       actions: context.capabilities.filter(capability => capability.programId === program.id && capability.enabled)
         .flatMap(capability => capability.actions).filter(action => supportsInitialServiceDelivery(need, action)).sort() })));
   return {

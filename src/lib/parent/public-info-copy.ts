@@ -139,7 +139,7 @@ const spanish = {
   "Pennsylvania WIC": "WIC de Pensilvania",
   "Coordinate WIC enrollment, continuing support, documents and a specialist appointment.": "Coordine la inscripción en WIC, el apoyo continuo, los documentos y una cita con un especialista.",
   "UESF benefits assistance": "Asistencia con beneficios de UESF",
-  "Partner benefits navigation and help with a supported application or benefit problem.": "Orientación sobre beneficios de una organización asociada y ayuda con una solicitud admitida o un problema con los beneficios.",
+  "Help finding public benefits and understanding how to apply.": "Ayuda para encontrar beneficios públicos y saber cómo solicitarlos.",
   "UESF utility assistance": "Asistencia con servicios públicos de UESF",
   "Philadelphia utility grant assistance. Funding, account requirements and any required contribution must be confirmed by the program.": "Asistencia mediante ayudas económicas para servicios públicos en Filadelfia. El programa debe confirmar los fondos, los requisitos de la cuenta y cualquier aportación obligatoria.",
   "PECO assistance programs": "Programas de asistencia de PECO",

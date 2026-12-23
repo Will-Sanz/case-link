@@ -2,11 +2,13 @@ import { z } from "zod";
 import {
   needSchema,
   type NecessaryAction,
+  type SupportNeed,
   type SupportRequest,
   type SupportPlan,
 } from "./domain";
 import { getProgramsForNeeds, programRoutingIssue } from "./programs";
 import { currentIntakeFields } from "./current-intake-fields";
+import { utilityProviderFor } from "./policy";
 import {
   buildSupportPlan,
   requiredActions,
@@ -16,16 +18,35 @@ import {
 const callSchema = z.object({
   type: z.literal("function_call"),
   name: z.string(),
-  call_id: z.string(),
-  arguments: z.string(),
+  call_id: z.string().regex(/^\S{1,256}$/),
+  arguments: z.string().max(4096),
 });
+const tokens = z.int().nonnegative();
+const usageSchema = z.object({
+  input_tokens: tokens,
+  output_tokens: tokens,
+  total_tokens: tokens.optional(),
+  input_tokens_details: z.object({ cached_tokens: tokens.optional() }).optional(),
+  output_tokens_details: z.object({ reasoning_tokens: tokens.optional() }).optional(),
+});
+
+/** Missing or contradictory provider counters must never be treated as a free call. */
+export function coordinatorUsage(value: unknown, accounted: number) {
+  const parsed = usageSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const usage = parsed.data;
+  const total = usage.input_tokens + usage.output_tokens;
+  if (!Number.isSafeInteger(accounted + total) ||
+    (usage.total_tokens !== undefined && usage.total_tokens !== total) ||
+    (usage.input_tokens_details?.cached_tokens ?? 0) > usage.input_tokens ||
+    (usage.output_tokens_details?.reasoning_tokens ?? 0) > usage.output_tokens) return null;
+  return usage;
+}
+
 const responseSchema = z.object({
   status: z.string(),
-  output: z.array(z.record(z.string(), z.unknown())),
-  usage: z
-    .object({ input_tokens: z.number(), output_tokens: z.number() })
-    .passthrough()
-    .optional(),
+  output: z.array(z.record(z.string(), z.unknown())).max(20),
+  usage: z.unknown().optional(),
 });
 const selectionSchema = z
   .object({ need: needSchema, programId: z.string().max(60) })
@@ -58,6 +79,8 @@ export type CoordinatorResult = {
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  /** When false, counts are verified subtotals only. */
+  usageComplete?: boolean;
 };
 
 /** Model judgments select from server-owned programs; they never manufacture state, URLs or permission. */
@@ -71,12 +94,19 @@ export async function coordinateSupport(input: {
   const { now } = input;
   const { intake, mandate } = input.request;
   const selections: NonNullable<Parameters<typeof buildSupportPlan>[2]> = {};
-  const programs = getProgramsForNeeds(intake.needs).filter(
-    (p) =>
-      mandate.recipientIds.includes(p.id) &&
-      p.needs.some((need) => intake.needs.includes(need) &&
+  const programs = getProgramsForNeeds(intake.needs)
+    .filter((p) => mandate.recipientIds.includes(p.id))
+    .map((p) => ({
+      id: p.id,
+      needs: p.needs.filter((need) => intake.needs.includes(need) &&
         !programRoutingIssue(p, currentIntakeFields(input.request, now, need).zip, now)),
-  );
+      description: p.description,
+      personalSteps: p.personalSteps,
+      execution: p.execution,
+    }))
+    .filter((p) => p.needs.length);
+  const candidates = (need: SupportNeed) => programs.filter((p) => p.needs.includes(need));
+  const needs = intake.needs.filter((need) => candidates(need).length);
   if (!programs.length)
     return {
       plan: buildSupportPlan(input.request, now),
@@ -84,16 +114,18 @@ export async function coordinateSupport(input: {
       modelCalls: 0,
       inputTokens: 0,
       outputTokens: 0,
+      usageComplete: true,
     };
   const shared = currentIntakeFields(input.request, now);
   const facts: Record<string, unknown> = { ...shared };
-  if (mandate.allowedData.includes("utility"))
+  const utilities = needs.filter((need) => ["electricity", "gas", "water"].includes(need));
+  if (utilities.length && mandate.allowedData.includes("utility"))
     Object.assign(facts, {
-      utilityProviders: intake.utilityProviders,
+      utilityProviders: [...new Set(utilities.map((need) => utilityProviderFor(input.request, need, now)))],
       shutoffDate: intake.shutoffDate,
       accountAuthority: intake.accountAuthority,
     });
-  const needFacts = intake.needs.map((need) => ({
+  const needFacts = needs.map((need) => ({
     need,
     ...Object.fromEntries(Object.entries(currentIntakeFields(input.request, now, need))
       .filter(([field, value]) => shared[field as keyof typeof shared] !== value)),
@@ -102,25 +134,24 @@ export async function coordinateSupport(input: {
     {
       role: "user",
       content: JSON.stringify({
-        needs: intake.needs,
+        needs,
         urgency: intake.urgency,
         facts,
         needFacts,
-        programs: programs.map((p) => ({
-          id: p.id,
-          needs: p.needs,
-          description: p.description,
-          personalSteps: p.personalSteps,
-          execution: p.execution,
-        })),
-        authorizedRecipients: mandate.recipientIds,
+        programs,
+        authorizedRecipients: programs.map((p) => p.id),
       }),
     },
   ];
   let modelCalls = 0,
     inputTokens = 0,
     outputTokens = 0;
+  let usageComplete = true;
+  const seenNeeds = new Set<SupportNeed>();
+  const callIds = new Set<string>();
+  const signal = AbortSignal.timeout(60000);
   for (let round = 0; round < 3; round++) {
+    signal.throwIfAborted();
     await input.beforeCall?.();
     const response = await (input.fetcher ?? fetch)(
       "https://api.openai.com/v1/responses",
@@ -130,7 +161,8 @@ export async function coordinateSupport(input: {
           Authorization: `Bearer ${input.apiKey}`,
           "Content-Type": "application/json",
         },
-        signal: AbortSignal.timeout(60000),
+        signal,
+        redirect: "error",
         body: JSON.stringify({
           model: "gpt-6.1-sol",
           reasoning: { effort: "medium" },
@@ -162,44 +194,65 @@ export async function coordinateSupport(input: {
       );
     const data = responseSchema.parse(await response.json());
     if (data.status !== "completed") throw new Error("coordinator_incomplete");
-    inputTokens += data.usage?.input_tokens ?? 0;
-    outputTokens += data.usage?.output_tokens ?? 0;
-    messages.push(...data.output);
+    const usage = coordinatorUsage(data.usage, inputTokens + outputTokens);
+    if (usage) {
+      inputTokens += usage.input_tokens;
+      outputTokens += usage.output_tokens;
+    } else usageComplete = false;
+    for (const item of data.output) {
+      if (item.type === "refusal" ||
+          (Array.isArray(item.content) && item.content.some((part) => part?.type === "refusal")))
+        throw new Error("coordinator_refused");
+      if (item.type !== "function_call" && item.type !== "message" && item.type !== "reasoning")
+        throw new Error("coordinator_unknown_tool");
+    }
     const calls = data.output.filter((item) => item.type === "function_call");
     if (!calls.length) break;
-    if (calls.length > 10) throw new Error("coordinator_tool_limit");
-    for (const raw of calls) {
-      const call = callSchema.parse(raw);
-      if (call.name !== "select_programs")
-        throw new Error("coordinator_unknown_tool");
-      const selectedBatch = z
-        .object({ selections: z.array(selectionSchema).min(1).max(10) })
-        .strict()
-        .parse(JSON.parse(call.arguments));
-      const accepted = selectedBatch.selections.filter(
-        (selected) =>
-          intake.needs.includes(selected.need) &&
-          validProgramSelection(selected.need, selected.programId, mandate),
-      );
-      for (const selected of accepted)
-        selections[selected.need] = selected.programId;
-      messages.push({
-        type: "function_call_output",
-        call_id: call.call_id,
-        output: JSON.stringify({
-          accepted: accepted.map((s) => s.need),
-          rejected: selectedBatch.selections.length - accepted.length,
-        }),
-      });
+    if (calls.length !== 1) throw new Error("coordinator_tool_limit");
+    const call = callSchema.parse(calls[0]);
+    if (call.name !== "select_programs") throw new Error("coordinator_unknown_tool");
+    if (callIds.has(call.call_id)) throw new Error("coordinator_duplicate_call");
+    callIds.add(call.call_id);
+    const batch = z
+      .object({ selections: z.array(selectionSchema).min(1).max(10) })
+      .strict()
+      .parse(JSON.parse(call.arguments));
+    // JSON.parse keeps only the last copy of a repeated key. This closed schema
+    // has one array key and exactly two keys per choice, excluding quoted text.
+    const members = call.arguments.replace(/"(?:\\.|[^"\\])*"/g, "").split(":").length - 1;
+    if (members !== 1 + 2 * batch.selections.length) throw new Error("coordinator_duplicate_key");
+    const accepted: SupportNeed[] = [];
+    for (const { need, programId } of batch.selections) {
+      if (seenNeeds.has(need)) throw new Error("coordinator_duplicate_selection");
+      seenNeeds.add(need);
+      if (!candidates(need).some((p) => p.id === programId) ||
+          !validProgramSelection(need, programId, mandate)) continue;
+      selections[need] = programId;
+      accepted.push(need);
     }
+    if (!usageComplete) break;
+    messages.push(...data.output.filter((item) => item.type !== "message"), {
+      type: "function_call_output",
+      call_id: call.call_id,
+      output: JSON.stringify({ accepted, rejected: batch.selections.length - accepted.length }),
+    });
+  }
+  const usedModel = Object.keys(selections).length > 0;
+  for (const need of needs) {
+    if (selections[need]) continue;
+    // A missing judgment must never silently choose between authorized alternatives.
+    const offered = candidates(need);
+    if (offered.length !== 1) throw new Error("coordinator_missing_selection");
+    selections[need] = offered[0].id;
   }
   const plan = buildSupportPlan(input.request, now, selections);
-  plan.model = "gpt-6.1-sol";
+  if (usedModel) plan.model = "gpt-6.1-sol";
   return {
     plan,
     requiredActions: requiredActions(intake, mandate),
     modelCalls,
     inputTokens,
     outputTokens,
+    usageComplete,
   };
 }

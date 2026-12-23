@@ -742,7 +742,7 @@ async function main() {
     }
     async function descriptionTurn(selection: unknown, beforeReply?: () => Promise<void>) {
       await descriptionHeartbeat(); const before = descriptionFetches;
-      check(await runOneFoodDescriptionTurn({ database: descriptionWorker(), apiKey: "isolated-native-no-provider-key", projectId: "proj_synthetic", fetcher: descriptionExchange(selection, beforeReply) })
+      check(await runOneFoodDescriptionTurn({ database: descriptionWorker(), apiKey: "isolated-native-no-provider-key", projectId: "proj_synthetic", fetcher: descriptionExchange(selection, beforeReply) }) !== "idle"
         && descriptionFetches === before + 1, "The actual restricted native claim/prepare/reserve pipeline invokes exactly one in-process synthetic exchange.");
     }
     async function descriptionStart(page: Page, body: Record<string, unknown>, key = randomUUID()) {

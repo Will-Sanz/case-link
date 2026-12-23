@@ -21,7 +21,7 @@ function setup() {
 }
 describe("one reserved private food interpretation turn", () => {
   it("minimizes inputs, reserves before the single Responses call, validates source and records actual usage before commit", async () => {
-    const options = setup(); expect(await runOneFoodDescriptionTurn(options)).toBe(true);
+    const options = setup(); expect(await runOneFoodDescriptionTurn(options)).toBe("saved");
     expect(options.fetcher).toHaveBeenCalledTimes(1);
     const [url, init] = options.fetcher.mock.calls[0], body = JSON.parse(String(init!.body));
     expect(url).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.endpoint);
@@ -72,7 +72,7 @@ describe("one reserved private food interpretation turn", () => {
       const original = options.database.query.getMockImplementation()!; let current = 0;
       options.database.query.mockImplementation(async sql => { if (sql.includes("food_description_current") && ++current === 2) throw new Error("42501"); return original(sql); });
     }
-    await runOneFoodDescriptionTurn(options); expect(options.fetcher).toHaveBeenCalledTimes(1);
+    expect(await runOneFoodDescriptionTurn(options)).toBe("failed"); expect(options.fetcher).toHaveBeenCalledTimes(1);
     expect(options.database.query.mock.calls.some(call => call[0].includes("finish_food_description"))).toBe(false);
     expect(options.database.query.mock.calls.some(call => call[0].includes("record_food_description_usage"))).toBe(true);
     expect(options.database.query).toHaveBeenLastCalledWith("select parent_private.parent_fail_food_description($1,$2,$3)", [draft, 1, lease]);
@@ -115,8 +115,8 @@ describe("one reserved private food interpretation turn", () => {
     expect(assertions.items.anyOf.map(branch => branch.properties.questionId.const)).toEqual(["foodForTwoDays", "benefitHistory", "existingIssue"]);
   });
   it("keeps expired or invalid catalog readiness distinct from an installed model key", async () => {
-    expect(foodDescriptionCatalogReady(now)).toBe(true); expect(foodDescriptionCatalogReady(new Date("2027-01-01T00:00:00Z"))).toBe(false);
-    const options = setup(); expect(await runOneFoodDescriptionTurn({ ...options, now: () => new Date("2027-01-01T00:00:00Z") })).toBe(false);
+    expect(foodDescriptionCatalogReady(now)).toBe(true); expect(foodDescriptionCatalogReady(new Date("2027-01-23T00:00:00Z"))).toBe(false);
+    const options = setup(); expect(await runOneFoodDescriptionTurn({ ...options, now: () => new Date("2027-01-23T00:00:00Z") })).toBe("idle");
     expect(options.database.query).not.toHaveBeenCalled(); expect(options.fetcher).not.toHaveBeenCalled();
   });
   it("does not fabricate free usage; cached/reasoning tokens are subsets, never added twice", () => {

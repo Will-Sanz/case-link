@@ -90,7 +90,7 @@ export const PROGRAMS: SupportProgram[] = [
       "wic_continuing",
     ],
     description:
-      "Partner benefits navigation and help with a supported application or benefit problem.",
+      "Help finding public benefits and understanding how to apply.",
     officialUrl: "https://uesfacts.org/i-need-help-with/benefits/",
     personalSteps: [
       "Provide route-required declarations or documents when requested.",
@@ -155,6 +155,24 @@ export function getProgramsForNeeds(
 export function getProgram(id: string): SupportProgram | undefined {
   return PROGRAMS.find((p) => p.id === id);
 }
+// Public descriptions only. Private forms, partner permissions, and prior packets
+// retain their own evidence and deadlines. See docs/verification/parent-programs-2026-12-23.md.
+export const publicInformationReview = {
+  date: "2026-12-23",
+  programs: ["philly-food", SHARE_FOOD_ACCESS_PROGRAM, "snap-pa", "wic-pa",
+    "uesf-utilities", "peco-cap", "pgw-crp", "pwd-tap"],
+};
+
+export function programReviewDate(program: SupportProgram, now: Date): string {
+  const review = publicInformationReview;
+  // Only the exact catalog entry receives this review. Dated replays use the
+  // original source and still see any intervening gap in coverage.
+  if (now.getTime() >= Date.parse(review.date + "T00:00:00Z") &&
+      review.programs.includes(program.id) && getProgram(program.id) === program)
+    return review.date;
+  return program.sourceCheckedAt;
+}
+
 export function programRoutingIssue(
   program: SupportProgram,
   zip: string | undefined,
@@ -163,8 +181,11 @@ export function programRoutingIssue(
   // Missing routing evidence permits preparation, never confirms coverage for execution.
   if (zip !== undefined && !/^191\d{2}$/.test(zip))
     return "CaseLink currently coordinates support in Philadelphia. Use local official help while we expand coverage.";
-  const checkedAt = Date.parse(program.sourceCheckedAt + "T00:00:00Z");
-  if (!Number.isFinite(checkedAt) || now.getTime() - checkedAt > 30 * 86400000)
+  const review = programReviewDate(program, now);
+  const checkedAt = Date.parse(review + "T00:00:00Z");
+  const age = now.getTime() - checkedAt;
+  if (!Number.isFinite(age) || age < 0 || age > 30 * 86400000 ||
+      new Date(checkedAt).toISOString().slice(0, 10) !== review)
     return "This program's information needs a current source review before CaseLink can recommend the route.";
   return null;
 }

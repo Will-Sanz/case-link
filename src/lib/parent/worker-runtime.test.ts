@@ -466,6 +466,21 @@ describe("isolated parent worker runtime", () => {
       ]),
     );
   });
+  it("preserves unknown model usage after a saved service pass without continuing generation", async () => {
+    const test = setup();
+    delete test.options.coordinate;
+    test.state.capabilityEnabled = false;
+    const model = vi.fn<typeof fetch>(async () => Response.json({
+      status: "completed",
+      output: [{ type: "function_call", name: "select_programs", call_id: "synthetic-call",
+        arguments: JSON.stringify({ selections: [{ need: "electricity", programId: "peco-cap" }] }) }],
+    }));
+    test.options.fetcher = model;
+    expect(await runOneParentJob(test.options)).toEqual({ state: "saved", usageComplete: false });
+    expect(model).toHaveBeenCalledOnce();
+    expect(test.database.query.mock.calls.filter(([sql]) => sql.includes("parent_reserve_ai_call"))).toHaveLength(1);
+    expect(test.execute).not.toHaveBeenCalled();
+  });
   it("reserves AI budget before generation and never retries it without permission", async () => {
     const test = setup();
     test.state.budget = false;

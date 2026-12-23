@@ -18,6 +18,7 @@ import {
   getProgramsForNeeds,
   getProgram,
   programRoutingIssue,
+  programReviewDate,
 } from "./programs";
 import type { WorkerDatabase } from "./worker-runtime";
 import { currentIntakeFields } from "./current-intake-fields";
@@ -265,16 +266,17 @@ export function buildAssistantFacts(
     const issue = [...new Set(issues.filter((issue): issue is string => issue !== null))].join(" ");
     const qualifier = issue ? ` ${issue}` : " Program eligibility, capacity and approval are determined by the program.";
     const text = `${program.name}: ${program.description}${qualifier}`;
+    const reviewedAt = `${programReviewDate(program, now)}T00:00:00Z`;
     // The static published catalog can contain public addresses; dynamic qualifiers retain the private-data guard.
     if (text.length <= 1500 && safeText(qualifier)) facts.push({
       id: `program-${program.id}`, text, sourceLabel: "Official program information",
-      recordedAt: `${program.sourceCheckedAt}T00:00:00Z`, sourceUrl: program.sourceUrl,
+      recordedAt: reviewedAt, sourceUrl: program.sourceUrl,
     });
     add(
       `personal-${program.id}`,
       `${program.name}: ${program.personalSteps.join(" ")} Required personal authentication, signatures and declarations must be completed by the appropriate person.`,
       "Official program guidance",
-      `${program.sourceCheckedAt}T00:00:00Z`,
+      reviewedAt,
       program.sourceUrl,
     );
   }
