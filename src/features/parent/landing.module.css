@@ -114,6 +114,12 @@
   color: var(--action);
   background: var(--color-surface);
 }
+.entry a.choice[href^="https://"] {
+  color: white;
+  background: var(--action);
+  border-color: var(--action);
+}
+.entry a.choice[href^="https://"]:hover { text-decoration: underline; }
 .entry .utility {
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -131,7 +137,7 @@
 .call, .back:hover, .direct:hover {
   text-decoration: underline;
 }
-.career .call, .entry[data-kind="food"] form button {
+.entry[data-kind="food"] form button {
   background: var(--action);
   color: white;
   border: none;

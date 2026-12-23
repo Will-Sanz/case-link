@@ -16,7 +16,7 @@ const spanish = {
   "PGW financial support": "Apoyo económico de PGW",
   "Philadelphia water assistance": "Asistencia para el agua en Filadelfia",
   "Published program information does not establish available funding, appointments or a reservation. CaseLink does not currently offer a staffed emergency line.": "La información publicada sobre un programa no confirma que haya fondos, citas o una reserva disponibles. CaseLink no ofrece actualmente una línea de emergencias atendida por personal.",
-  "Official programs & partner options": "Programas oficiales y opciones de organizaciones asociadas",
+  "Official programs and contacts": "Programas y contactos oficiales",
   "Can’t sign in?": "¿No puede iniciar sesión?",
   "For an existing CaseLink school account, use your email and password. If you forgot it,": "Si tiene una cuenta escolar de CaseLink, use su correo electrónico y contraseña. Si la olvidó,",
   "reset your existing password": "restablezca su contraseña actual",

@@ -22,7 +22,7 @@ import type {
   SupportNeed,
   SupportAction,
 } from "@/lib/parent/domain";
-import { getProgramsForNeeds, SNAP_NEW_APPLICATION_URL, supportsInitialServiceDelivery } from "@/lib/parent/programs";
+import { getProgramsForNeeds, getReviewedProgramsForNeeds, SNAP_NEW_APPLICATION_URL, supportsInitialServiceDelivery } from "@/lib/parent/programs";
 import { boundedParentApi, canCollectSnapApplication, canCollectWicApplication, canCollectPecoApplication, canCollectPgwApplication, canCollectWaterApplication, ParentApiError, type ParentAuthorizationWindow } from "./api";
 import { SNAP_APPLICATION_NOTICE_VERSION, WIC_APPLICATION_NOTICE_VERSION, WIC_SUBJECT_AUTHORITY_STATEMENT } from "@/lib/parent/constants";
 import { wicApplicationFieldsValueSchema, type WicApplicationFields } from "@/lib/parent/wic-application-fields";
@@ -35,6 +35,7 @@ import { projectFamilyProfileApplication, matchingFamilyProfileFields, mergeFami
 import { ParentLoading, ServiceError } from "./feedback";
 import { useParentResource } from "./use-parent-resource";
 import { UrgentHelp } from "./landing";
+import { ProgramLink, ProgramOptions } from "./program-options";
 import type { SupportStartAnswers } from "./food-description";
 import { FoodServices } from "./food-services";
 import { foodAssessmentHandoffSchema, foodAssessmentReplySchema, type FoodAssessmentHandoff } from "@/lib/parent/food-assessment";
@@ -392,8 +393,9 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
   useEffect(() => {
     if (familyAccess === "changed") return;
     const expected = z.uuid().safeParse(session.data?.account.id);
-    if (intakeOwner.current && expected.success && expected.data.toLowerCase() !== intakeOwner.current) { closeChangedFamily(); return; }
-    if (expected.success && !intakeOwner.current) intakeOwner.current = expected.data.toLowerCase();
+    if (!expected.success) return;
+    if (intakeOwner.current && expected.data.toLowerCase() !== intakeOwner.current) { closeChangedFamily(); return; }
+    intakeOwner.current = expected.data.toLowerCase();
     if (zipDefaultConsumed.current || familyAccess !== "ready") return;
     const controller = new AbortController();
     boundedParentApi("/intake-defaults", {}, controller.signal, new Date(Date.now() + 30_000).toISOString())
@@ -401,10 +403,10 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
         if (controller.signal.aborted || zipDefaultConsumed.current) return;
         const parsed = reusableZipReadSchema.safeParse(value);
         if (!parsed.success) return;
-        if (expected.success && parsed.data.ownerId.toLowerCase() !== expected.data.toLowerCase()) { closeChangedFamily(); return; }
+        if (parsed.data.ownerId.toLowerCase() !== expected.data.toLowerCase()) { closeChangedFamily(); return; }
         const saved = parsed.data.zip;
         if (!saved || Date.parse(saved.expiresAt) <= Date.now() || Date.parse(saved.confirmedAt) > Date.now()) return;
-        zipDefaultConsumed.current = true; intakeOwner.current = parsed.data.ownerId.toLowerCase();
+        zipDefaultConsumed.current = true;
         setIntake(current => ({ ...current, zip: saved.value })); setReusedZip(saved);
       })
       .catch(() => { /* Saved defaults are optional; manual entry remains available. */ });
@@ -448,7 +450,8 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
     familyTarget.current = program && step === 1 ? { program, accountAuthority: intake.accountAuthority } : null;
   }, [fullSnap, fullWic, fullUtility, utilityConfig, intake.accountAuthority, step]);
   const snapValues={...(!reusedZip && intake.zip?{zip:intake.zip}:{}),...snapDetails};
-  const programs = getProgramsForNeeds(intake.needs).filter(program=>(!fullSnap||program.id==='snap-pa'||
+  const reviewedAt = new Date(authorization.data?.authorization?.issuedAt ?? "");
+  const programs = getReviewedProgramsForNeeds(intake.needs, reviewedAt).filter(program=>(!fullSnap||program.id==='snap-pa'||
     program.needs.some(need=>need!=='snap_new'&&intake.needs.includes(need))) && (!fullWic || program.id === "wic-pa") && (!utilityPreparation || program.id === utilityConfig?.programId));
   const hasBenefits = intake.needs.some((need) =>
     [
@@ -627,7 +630,8 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
     familyDraftChanged.current.snap = true; languageChosen.current = true;
     if (details.language === "en" || details.language === "es") explicitLanguage.current = details.language;
     setSnapDetails(details);setDetailsReady(false);setAccepted(false);setError(null);startAttempt.current=null;
-    setIntake(current=>({...current,zip:start || reusedZip ? current.zip : details.zip??"",householdSize:details.household?.length??null,
+    // A saved routing ZIP can arrive during an applicant edit. Keep its value paired with its source.
+    setIntake(current=>({...current,zip:start ? current.zip : reusedZip?.value ?? details.zip ?? "",householdSize:details.household?.length??null,
       ...(details.language==='en'||details.language==='es'?{language:details.language}:{}),
       incomeAmount:null,incomeFrequency:"unknown",
     }));
@@ -771,6 +775,14 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
         if (controller.signal.aborted || work.current !== controller) return;
         const window = await readAuthorizationWindow(controller.signal);
         if(controller.signal.aborted||work.current!==controller)return;
+        const available = getReviewedProgramsForNeeds(intake.needs, new Date(window.authorization.issuedAt));
+        if (recipientIds.some((id) => !available.some((p) => p.id === id))) {
+          setStep(1);
+          setAccepted(false);
+          setRecipientIds([]);
+          authorization.reload();
+          throw new Error("The available programs changed. Check your choices before continuing.");
+        }
         if (snapSelected && !detailsReady && canCollectSnapApplication(window)) {
           setCollectionBlocked(false);authorization.reload();setStep(1);setAccepted(false);
           setError(new Error("Private SNAP application preparation is now available. Complete its applicable questions before authorizing this application."));
@@ -959,6 +971,12 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
       if(!controller.signal.aborted&&work.current===controller)setPendingWork(null);
     }
   }
+  const [selected] = intake.needs;
+  const directProgram = !handoff && !onFoodBack && step === 1 && intake.needs.length === 1 &&
+    selected === initialNeed && selected !== "food_now" ? selected : undefined;
+  if (directProgram && familyAccess === "ready" && (session.loading || session.error)) {
+    return <ProgramOptions need={directProgram} error={session.error} retry={session.reload} />;
+  }
   const foodNeedsOnly = intake.needs.length > 0 && intake.needs.every(need => foodNeeds.includes(need));
   const localizedIntake = snapSelected || foodNeedsOnly;
   const st = (copy: string) => localizedIntake ? t(copy) : copy;
@@ -971,6 +989,9 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
             {st("Share what your family needs. You choose what we can handle, and you can change your mind.")}{" "}</p>
         </div>
       </div>
+      {directProgram && !snapSelected && <div className={styles.space}>
+        <ProgramLink need={directProgram} className={styles.quiet} />
+      </div>}
       {snapSelected && <p className={`${styles.hint} ${styles.space}`}>
         {st("You can")}{" "}<a className={styles.textLink} href={SNAP_NEW_APPLICATION_URL} target="_blank" rel="noreferrer">{st("apply directly with Pennsylvania SNAP")}</a> {st("at any time, including before completing these questions. The official application opens in a new tab.")}{" "}</p>}
       {session.loading ? (
@@ -1361,7 +1382,8 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
                   </label>
                 </>
               )}
-              {step === 2 && (
+              {step === 2 && programs.length === 0 && <p role="status">{st("CaseLink can’t verify the programs for this request. You can still get help directly.")}</p>}
+              {step === 2 && programs.length > 0 && (
                 <fieldset className={`${styles.fieldset} ${styles.form}`} disabled={pending || startUncertain}>
                   <div className={`${styles.notice} ${wicNeedsOnly ? wicStyles.mandateNotice : ""}`}>
                     <ShieldCheck width={23} height={23} aria-hidden="true" />
@@ -1574,10 +1596,12 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
                   <span className={styles.hint}>
                     {st("You can choose more than one.")}{" "}</span>
                 )}
-                <button
+                {step === 2 && programs.length === 0 ? (
+                  <Link className={styles.button} href="/support/help">{st("Get help without an account")}</Link>
+                ) : <button
                   className={styles.button}
                   type="submit"
-                  disabled={pending || (step===1 && (snapSelected || wicOnly || !!utilityPreparation) && authorization.loading)}
+                  disabled={pending || (step === 1 && authorization.loading)}
                 >
                   {st(pending
                     ? "Saving your request…"
@@ -1587,7 +1611,7 @@ function ParentIntakeForm({ initialNeed, start, handoff, onFoodBack, onFoodOwner
                       ? "Start getting support"
                       : "Continue")}
                   <ArrowRight width={18} height={18} aria-hidden="true" />
-                </button>
+                </button>}
               </div>
             </form>
           </section>

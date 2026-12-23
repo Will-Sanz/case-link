@@ -60,6 +60,11 @@ it.each([
   } else {
     expect(links).toContain("/support/help#urgent");
   }
+  if (need === "groceries") {
+    expect(screen.getByRole("link", { name: "Quiero solicitar SNAP" }).getAttribute("href")).toBe("/get-support?need=snap_new");
+    expect(screen.getByRole("link", { name: "Espero una respuesta sobre SNAP" }).getAttribute("href")).toBe("/get-support?need=snap_pending");
+    expect(screen.queryByRole("link", { name: /consultar una solicitud pendiente/i })).toBeNull();
+  }
   if (need === "food-today") expect(screen.getByLabelText("Código postal de Filadelfia")).toBeTruthy();
   if (need === "utilities") {
     expect(links.filter(href => href?.startsWith("tel:"))).toEqual(["tel:+18004944000", "tel:+12152351000", "tel:+12156856300"]);

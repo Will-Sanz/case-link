@@ -37,7 +37,7 @@ beforeEach(() => {
                 preferences: { language: "en", contactPreference: "in_app" },
               },
             }
-          : { capabilities: [] },
+          : url.endsWith("/authorization-window") ? snapWindow(false) : { capabilities: [] },
       ),
     ),
   );
@@ -200,8 +200,9 @@ describe('full SNAP intake before background work',()=>{
   });
 
   it.each(['expired','missing issuedAt'])('does not start support from an %s authorization quote',async kind=>{
-    const gate=snapWindow();if(kind==='expired')gate.authorization.expiresAt=new Date(Date.now()-1000).toISOString();else Reflect.deleteProperty(gate.authorization,'issuedAt');
+    const gate=snapWindow();
     const fetch=snapApi(gate);render(<ParentIntake initialNeed="snap_new"/>);await completeSnap();fireEvent.click(screen.getByRole('button',{name:'Continue'}));fireEvent.click(screen.getByLabelText(/I authorize/));
+    if(kind==='expired')gate.authorization.expiresAt=new Date(Date.now()-1000).toISOString();else Reflect.deleteProperty(gate.authorization,'issuedAt');
     fireEvent.click(screen.getByRole('button',{name:'Start getting support'}));await screen.findByRole('alert');
     expect(fetch.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(0);expect(navigation.push).not.toHaveBeenCalled();
   });
@@ -365,6 +366,53 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("current program consent", () => {
+  const quote = (issuedAt: string) => ({ authorization: { ...snapWindow(false).authorization, issuedAt,
+    expiresAt: new Date(Date.parse(issuedAt) + 86400000).toISOString() } });
+  const reviewed = "2026-12-23T13:00:00Z";
+  async function continueToPrograms(need: string) {
+    render(<ParentIntake initialNeed={need}/>);
+    fireEvent.change(await screen.findByLabelText("Household ZIP code"), { target: { value: "19104" } });
+    fireEvent.click(screen.getByLabelText(/I’m 18 or older/));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  }
+  it.each(["snap_renewal", "snap_pending", "snap_problem", "wic_continuing"])(
+    "limits %s recipients in both the review and actual start to verified programs", async (need) => {
+      const api = snapApi(quote(reviewed));
+      await continueToPrograms(need);
+      expect(screen.queryByRole("checkbox", { name: /UESF/ })).toBeNull();
+      fireEvent.click(screen.getByLabelText(/I authorize/));
+      fireEvent.click(screen.getByRole("button", { name: "Start getting support" }));
+      await waitFor(() => expect(navigation.push).toHaveBeenCalledOnce());
+      const post = api.mock.calls.find(([, init]) => init?.method === "POST")![1]!;
+      expect(JSON.parse(String(post.body)).mandate.recipientIds).toEqual([need.startsWith("snap") ? "snap-pa" : "wic-pa"]);
+    });
+  it("keeps the historical review visible before it expired", async () => {
+    snapApi(quote(fixtureFormTime));
+    await continueToPrograms("snap_pending");
+    expect(screen.getByRole("checkbox", { name: /UESF/ })).toBeTruthy();
+  });
+  it("offers direct help without seeking permission when all source reviews have expired", async () => {
+    const api = snapApi(quote("2027-01-25T00:00:00Z"));
+    await continueToPrograms("snap_pending");
+    expect(screen.queryByLabelText(/I authorize/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start getting support" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Get help without an account" }).getAttribute("href")).toBe("/support/help");
+    expect(api.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+  });
+  it("requires review if the recipient list changed before the final permission check", async () => {
+    const gate = quote(fixtureFormTime);
+    const api = snapApi(gate);
+    await continueToPrograms("snap_pending");
+    fireEvent.click(screen.getByLabelText(/I authorize/));
+    gate.authorization = quote(reviewed).authorization;
+    fireEvent.click(screen.getByRole("button", { name: "Start getting support" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("programs");
+    expect(api.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+    expect(screen.queryByLabelText(/I authorize/)).toBeNull();
+  });
 });
 
 describe("one coherent upfront support intake", () => {

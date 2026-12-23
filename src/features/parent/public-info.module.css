@@ -1,7 +1,13 @@
 .page.page {
   max-width: 69rem;
 }
-.page > section > :is(p, ul) {
+@media (min-width: 851px) {
+  .page.help {
+    max-width: min(108rem, 96%);
+  }
+}
+.page > section > :is(p, ul:not(.directory)),
+.directory > li {
   max-width: 65ch;
 }
 .page > section {

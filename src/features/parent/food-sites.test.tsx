@@ -55,6 +55,72 @@ describe("connected City food listings", () => {
     fireEvent.change(zip, { target: { value: "19103" } });
     expect(screen.queryByText("City-listed location")).toBeNull();
   });
+  it.each([
+    ["en", "Delivery only", "No pickup at these sites."],
+    ["es", "Solo entrega a domicilio", "No se puede recoger comida en estos lugares."],
+  ] as const)("separates delivery calls from pickup directions and suppresses disputed listings in %s", async (locale, title, warning) => {
+    const delivery = { ...result.sites[0], id: 2, name: "Delivery program", address: "Warehouse Road", phoneNumber: "215-555-0199" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      ...result,
+      sites: [delivery, { ...delivery, id: 3, name: "Closed" }, { ...delivery, id: 4, name: "Wrong site" },
+        { ...delivery, id: 5, name: "Disputed hours" }, result.sites[0]],
+      sourceObservations: [{ id: 2, state: "delivery_only" }, { id: 3, state: "closed" },
+        { id: 4, state: "delivery_only" }, { id: 4, state: "identity_conflict" }, { id: 5, state: "conflicting_hours" }],
+    })));
+    render(<ParentLocaleProvider initialLocale={locale}><FoodSites zip="19104" focused /></ParentLocaleProvider>);
+    expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+    expect(screen.getByText(warning, { exact: false })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Delivery program/ }).getAttribute("href")).toBe("tel:2155550199");
+    expect(screen.queryByText(/Warehouse Road|Closed|Wrong site|Disputed hours/)).toBeNull();
+    expect(screen.getByText(/100 Example Street/)).toBeTruthy();
+    expect(screen.getAllByText(/Call first/)).toHaveLength(1);
+    // Only the one physical site offers a reminder and follow-up.
+    expect(screen.getAllByRole("button").map(item => item.textContent)).toEqual(locale === "en"
+      ? ["Calendar reminder", "I already visited"] : ["Recordatorio en mi calendario", "Ya fui"]);
+  });
+
+  it("orders by listed Philadelphia weekday, retains alternatives, and never books or transmits visit reports", async () => {
+    const fetch = vi.fn().mockResolvedValue(response({
+      ...result, checkedAt: "2026-10-27T01:00:00Z", // Monday evening in Philadelphia
+      sites: [{ ...result.sites[0], id: 12, name: "Tuesday site", hours: [{day: "tues", windows: ["3–4"], notes: null}] },
+        result.sites[0], { ...result.sites[0], id: 13, name: "Delivery only", category: "Delivery only" }],
+    }));
+    vi.stubGlobal("fetch", fetch);
+    render(<FoodSites focused zip="19104" />);
+    expect((await screen.findAllByRole("heading", {level: 3}))[0].textContent).toBe("City-listed location");
+    expect(screen.getAllByRole("button", {name: /calendar reminder/i})).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", {name: "I already visited"})[0]);
+    fireEvent.click(screen.getByRole("button", {name: "No"}));
+    fireEvent.click(screen.getByRole("button", {name: "Choose another option"}));
+    expect(screen.queryByText("City-listed location")).toBeNull();
+    expect(screen.getByText("Tuesday site")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", {name: "Show all locations again"}));
+    expect(screen.getByText("City-listed location")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the public directory accurate when only delivery is available", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      ...result, sourceObservations: [{ id: 1, state: "delivery_only" }],
+    })));
+    render(<FoodSites zip="19104" />);
+    expect(await screen.findByRole("link", { name: /City-listed location/ })).toBeTruthy();
+    expect(screen.getByText(/No pickup locations found in 19104/)).toBeTruthy();
+    expect(screen.queryByText(/100 Example Street|No current City listings/)).toBeNull();
+  });
+
+  it("does not send families to an uncontactable delivery warehouse even without source flags", async () => {
+    const warehouse = { ...result.sites[0], address: "Warehouse Road", category: "Delivery-only", phoneNumber: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      ...result, sites: [warehouse, { ...warehouse, id: 2, phoneNumber: "-------" }],
+    })));
+    render(<FoodSites zip="19104" focused />);
+    expect(await screen.findByText(/No pickup locations found in 19104/)).toBeTruthy();
+    expect(screen.queryByText(/Warehouse Road|Call before you go|Call first/)).toBeNull();
+    expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["https://www.phila.gov/food/"]);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("keeps the reviewed fridge distinct from a reservation, stock or delivery-only listing", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch); render(<FoodSites />);
     fireEvent.click(screen.getByText("More food and WIC resources"));
@@ -246,4 +312,25 @@ describe("Spanish public food listings", () => {
     expect(document.body.textContent).toContain("26 oct");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("respects explicit site-wide access restrictions and discards invalid call links", async () => {
+  const site = result.sites[0];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ ...result, sites: [
+    { ...site, phoneNumber: "-------" },
+    { ...site, id: 2, name: "Delivery service", address: "Warehouse Road", serviceAreaNotes: "Delivery only. No pickup." },
+    { ...site, id: 3, name: "Restricted site", address: "Back office", serviceAreaNotes: "No pick-up." },
+  ] })));
+  render(<FoodSites focused zip="19104" />);
+  expect((await screen.findByRole("link", { name: /Delivery service/ })).getAttribute("href")).toBe("tel:2155550123");
+  expect(screen.queryByText(/Warehouse Road|Back office/)).toBeNull();
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Calendar reminder" })).toHaveLength(1);
+});
+
+it("offers the City finder beside retry after a failed focused lookup", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ ok: false, error: "City listings unavailable." }, 503)));
+  render(<FoodSites focused zip="19104" />);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getByRole("link", { name: /full food finder/ }).getAttribute("href")).toBe("https://www.phila.gov/food/");
 });

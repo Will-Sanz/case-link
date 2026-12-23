@@ -11,6 +11,16 @@ afterEach(() => {
   locale.value = "en";
 });
 
+it.each([
+  ["en", "Official programs and contacts"],
+  ["es", "Programas y contactos oficiales"],
+] as const)("describes public contacts in %s without implying a partnership", async (language, heading) => {
+  locale.value = language;
+  render(await HelpPage());
+  expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /partner options|organizaciones asociadas/i })).toBeNull();
+});
+
 it("explains password recovery when reusing existing CaseLink accounts", async () => {
   vi.stubEnv("CASELINK_PARENT_ACCOUNT_MODE", "existing");
   vi.stubEnv("CASELINK_PARENT_EMAIL_CODE_ENABLED", "1");

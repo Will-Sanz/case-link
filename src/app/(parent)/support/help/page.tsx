@@ -25,7 +25,7 @@ export default async function HelpPage() {
       ? `${process.env.CASELINK_PARENT_RECOVERY_SITE_URL}/forgot-password`
       : "/forgot-password";
   return (
-    <div lang={locale} className={`${styles.container} ${styles.infoPage} ${infoStyles.page}`}>
+    <div lang={locale} className={`${styles.container} ${styles.infoPage} ${infoStyles.page} ${infoStyles.help}`}>
       <header className={styles.infoIntro}>
         <h1>{t("Help, without another hurdle.")}</h1>
         <p className={styles.lead}>{t("You can use official programs directly at any time. You do not need to create a CaseLink account or upload a document first.")}</p>
@@ -91,8 +91,8 @@ export default async function HelpPage() {
           {t("Return to sign in")}</Link>
       </section>
       <section className={`${styles.section} ${styles.infoWide}`}>
-        <h2>{t("Official programs & partner options")}</h2>
-        <ul className={`${styles.list} ${styles.programDirectory}`}>
+        <h2>{t("Official programs and contacts")}</h2>
+        <ul className={`${styles.list} ${styles.programDirectory} ${infoStyles.directory}`}>
           {PROGRAMS.map((program) => (
             <li className={styles.needRow} key={program.id}>
               <h3 lang={locale === "es" && t(program.name) === program.name ? "en" : undefined}>
