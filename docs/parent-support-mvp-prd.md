@@ -1,5 +1,7 @@
 # CaseLink parent support MVP PRD
 
+**December 23, 2026 implementation update**  The [public service MVP](verification/parent-public-mvp-2026-12-23.md) prioritizes immediate use of published resources while provider actions stay closed. The candidate uses GPT-6.2 Sol for routine decisions and GPT-6.3 Astra for minimized document extraction and the isolated visual rehearsal. This supersedes the older 6.1 model selection for this candidate. R1 outcome requirements and real processing gates remain in force.
+
 **November 17, 2026 owner update — food first:** perfect the food-support workflow before expanding. Active work is immediate food support, SNAP, WIC, and the shared family profile and reliability fixes needed by those routes. Electricity, gas, water and other expansion work are paused at their current development checkpoint; preserve it for later without activating, deploying or presenting it as complete. This supersedes the earlier same-day combined food/utility next-candidate scope. Use test data in the isolated checkout and leave the live demo unchanged. Existing privacy, accepted execution, receipt, recovery, accessibility, personal-act and outcome gates still apply; preparation alone does not establish food received or program enrollment.
 
 **Decision/revision date:** October 27, 2026 (America/New_York)
@@ -32,7 +34,7 @@ A necessary human step is specific: the agent prepares everything else, explains
 | --- | --- | --- |
 | Product | One parent-owned service; R1 confirmed food access and adult career-support booking, then full food/utility coverage and the wider catalog | Per-release parent usability, real service completion and autonomy measurements |
 | Partner network | The owner confirmed existing listed resources are partners | Per-program permissions, capacity uncertainty, transport and update contracts; partnership is not integration access |
-| AI | GPT-6.1 Sol, `gpt-6.1-sol`, already the local default; Responses API for tools | Deployed access/settings, evaluations, latency and cost |
+| AI | GPT-6.2 Sol and GPT-6.3 Astra through Responses in the December candidate | Deployed access/settings, evaluations, latency and cost |
 | Geography | Philadelphia first | Exact program/ZIP coverage and honest unsupported-area recovery |
 | Identity | Reuse existing CaseLink email/password identities; retain verified email codes where enrollment permits | Apply reviewed shared-account configuration/migration and test actual hosted sign-in, recovery, enrollment and household isolation |
 | Language | Proposed English and reviewed Spanish experience | Test all advertised language content, notices, help and partner coverage |
@@ -201,7 +203,7 @@ Public search queries contain routing information only, never private names, con
 
 ### A-01: Sol owns routine judgment and follow-through
 
-Use `gpt-6.1-sol` through Responses for tool use. Start with medium reasoning effort and evaluate on complete journeys. Keep the server-side model routing, budgets, validation, safe errors, provenance and test harness. One coordinating agent with food and utility playbooks can call specialized research, document, execution and follow-up workers when that improves quality/latency. Add specialist agents by measured need; families never choose models or supervise delegation.
+Use `gpt-6.2-sol` through Responses for routine tool use. Start with medium reasoning effort and evaluate on complete journeys. Keep the server-side model routing, budgets, validation, safe errors, provenance and test harness. One coordinating agent with food and utility playbooks can call specialized research, document, execution and follow-up workers when that improves quality/latency. Add specialist agents by measured need; families never choose models or supervise delegation.
 
 | Decision or work | Default behavior | Escalation threshold |
 | --- | --- | --- |
@@ -426,7 +428,7 @@ Official sources reviewed for the October 25 planning/revision, with dated Octob
 - [Pennsylvania SNAP](https://www.pa.gov/services/dhs/apply-for-the-supplemental-nutrition-assistance-program-snap) and [WIC](https://www.pa.gov/services/health/request-a-pre-application-appointment-with-a-wic-specialist): agency processes and required participation.
 - [UESF benefits](https://uesfacts.org/i-need-help-with/benefits/) and [utility grants](https://uesfacts.org/our-programs/utility-grant-program/): partner service categories.
 - [Philadelphia water assistance](https://www.phila.gov/services/payments-assistance-taxes/payment-plans-and-assistance-programs/senior-citizen-programs/apply-for-water-bill-customer-assistance/): supported methods and documents; application materials are not accepted by email.
-- [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol): tool/vision capabilities and Responses tool calling.
+- [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) and [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) document the available input types and tools.
 - [OpenAI tool guardrails and review](https://developers.openai.com/api/docs/guides/agents/guardrails-approvals): validation at side effects and resumable approval; the application implements its authorization policy.
 - [Async tools](https://developers.openai.com/api/docs/guides/async-tool-calling), [search controls](https://developers.openai.com/api/docs/guides/tools-web-search#domain-filtering), [computer-use environment/human controls](https://developers.openai.com/api/docs/guides/tools-computer-use-integration#restrict-the-environment), and [background mode](https://developers.openai.com/api/docs/guides/background).
 - [Supabase storage](https://supabase.com/docs/guides/storage/buckets/fundamentals), [security](https://supabase.com/docs/guides/security/product-security) and [Vercel Workflow](https://vercel.com/docs/workflows/concepts): implementation foundations requiring route-specific verification.
