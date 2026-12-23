@@ -63,10 +63,15 @@ describe("one reserved private food interpretation turn", () => {
     });
     await runOneFoodDescriptionTurn({ ...options, apiKey: kind === "no key" ? undefined : options.apiKey }); expect(options.fetcher).not.toHaveBeenCalled();
   });
-  it.each(["timeout", "invalid result", "missing usage", "revoked after response"])("keeps charged %s unknown without a second dispatch or result", async kind => {
+  it.each(["timeout", "invalid result", "incomplete message", "missing usage", "revoked after response"])("keeps charged %s unknown without a second dispatch or result", async kind => {
     const options = setup();
     if (kind === "timeout") options.fetcher.mockRejectedValue(new Error("network unknown"));
     if (kind === "invalid result") options.fetcher.mockResolvedValue(response({ ...selection, permission: true }));
+    if (kind === "incomplete message") {
+      const data = await response().json();
+      data.output[0].status = "incomplete";
+      options.fetcher.mockResolvedValue(Response.json(data));
+    }
     if (kind === "missing usage") options.fetcher.mockResolvedValue(response(selection, null));
     if (kind === "revoked after response") {
       const original = options.database.query.getMockImplementation()!; let current = 0;

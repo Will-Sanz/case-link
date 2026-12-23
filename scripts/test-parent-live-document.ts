@@ -79,7 +79,7 @@ async function main() {
     "scripts/test-parent-live-document.ts",
     "src/lib/parent/document-processing.ts",
     "src/lib/parent/documents.ts",
-    "src/lib/parent/constants.ts",
+    "src/lib/parent/constants.ts", "src/lib/parent/model-output.ts",
     "scripts/parse-parent-document.ts",
     "docker/parent-document-worker.Dockerfile",
     "package-lock.json",

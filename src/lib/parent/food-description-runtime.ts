@@ -1,6 +1,7 @@
 import { PARENT_MODEL } from "./constants";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { structuredReply } from "./model-output";
 import { buildFoodDescriptionProjection, foodDescriptionContextSchema, foodDescriptionInputSchema, foodDescriptionNeedSchema, foodDescriptionSelectionSchema, validateFoodDescriptionSelection } from "./food-description";
 import { readBoundedBody } from "./http";
 import { PROGRAMS, getProgramsForNeeds, programRoutingIssue, publicInformationReview } from "./programs";
@@ -102,12 +103,8 @@ export async function runOneFoodDescriptionTurn(options: {
     await database.query("select parent_private.parent_record_food_description_usage($1,$2)", [charge, JSON.stringify(usage)]);
     usageRecorded = true;
     if (!response.ok || !usage.complete) throw new Error("description_response_unknown");
-    const result = z.object({ status: z.literal("completed"), output: z.array(z.object({ type: z.string(),
-      content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
-    })).max(20) }).parse(data);
-    const texts = result.output.filter(item => item.type === "message").flatMap(item => item.content ?? []).filter(item => item.type === "output_text");
-    if (texts.length !== 1 || !texts[0].text) throw new Error("description_invalid_response");
-    const modelSelection = modelSelectionSchema.parse(JSON.parse(texts[0].text));
+    const { output } = structuredReply.parse(data);
+    const modelSelection = modelSelectionSchema.parse(JSON.parse(output));
     const sourceSpan = ({ text }: { text: string }) => {
       const start = projection.description.indexOf(text);
       if (start < 0 || start !== projection.description.lastIndexOf(text)) throw new Error("description_unverified_source");

@@ -1,6 +1,7 @@
 import { PARENT_MODEL } from "./constants";
 import { currentFoodAccessAlternatives } from "./food-access-alternatives";
 import { z } from "zod";
+import { structuredReply } from "./model-output";
 import { ANSWER_FIELDS, factAnswerSchema } from "./answers";
 import {
   hasExcludedAssistantInformation,
@@ -486,27 +487,8 @@ export async function answerParentQuestion(input: {
     },
   );
   if (!response.ok) throw new Error("assistant_model_unavailable");
-  const data = z
-    .object({
-      status: z.literal("completed"),
-      output: z.array(
-        z.object({
-          type: z.string(),
-          content: z
-            .array(z.object({ type: z.string(), text: z.string().optional() }))
-            .optional(),
-        }),
-      ),
-      usage: z
-        .object({ input_tokens: z.number(), output_tokens: z.number() })
-        .optional(),
-    })
-    .parse(await response.json());
-  const text = data.output
-    .flatMap((item) => (item.type === "message" ? (item.content ?? []) : []))
-    .filter((item) => item.type === "output_text")
-    .map((item) => item.text ?? "")
-    .join("");
+  const data = structuredReply.parse(await response.json());
+  const text = data.output;
   const selection = selectionSchema.parse(JSON.parse(text));
   if (
     selection.factIds.some(

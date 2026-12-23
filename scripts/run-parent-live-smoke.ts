@@ -289,6 +289,8 @@ async function main() {
   const key = parentLiveSmokeConfig(process.env);
   const manifest = [
     "scripts/run-parent-live-smoke.ts",
+    "src/lib/parent/constants.ts",
+    "src/lib/parent/model-output.ts",
     "src/lib/parent/coordinator.ts",
     "src/lib/parent/current-intake-fields.ts",
     "src/lib/parent/policy.ts",

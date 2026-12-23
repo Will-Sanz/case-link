@@ -1,3 +1,4 @@
+import { completedResponse } from "./model-output";
 import { PARENT_MODEL } from "./constants";
 import { z } from "zod";
 import {
@@ -44,8 +45,7 @@ export function coordinatorUsage(value: unknown, accounted: number) {
   return usage;
 }
 
-const responseSchema = z.object({
-  status: z.string(),
+const responseSchema = completedResponse.extend({
   output: z.array(z.record(z.string(), z.unknown())).max(20),
   usage: z.unknown().optional(),
 });
@@ -197,13 +197,13 @@ export async function coordinateSupport(input: {
           : "coordinator_unavailable",
       );
     const data = responseSchema.parse(await response.json());
-    if (data.status !== "completed") throw new Error("coordinator_incomplete");
     const usage = coordinatorUsage(data.usage, inputTokens + outputTokens);
     if (usage) {
       inputTokens += usage.input_tokens;
       outputTokens += usage.output_tokens;
     } else usageComplete = false;
     for (const item of data.output) {
+      if (item.status !== undefined && item.status !== "completed") throw new Error("coordinator_incomplete");
       if (item.type === "refusal" ||
           (Array.isArray(item.content) && item.content.some((part) => part?.type === "refusal")))
         throw new Error("coordinator_refused");

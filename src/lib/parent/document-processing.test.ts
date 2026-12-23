@@ -152,6 +152,18 @@ describe("private document source and structured extraction", () => {
     });
     expect(input.fetcher).not.toHaveBeenCalled();
   });
+  it("does not use a partial message, mixed refusal or unexpected tool output as verified document facts", async () => {
+    const text = { type: "output_text", text: JSON.stringify(facts) };
+    for (const item of [
+      { type: "message", status: "incomplete", content: [text] },
+      { type: "message", content: [text, { type: "refusal" }] },
+      { type: "function_call", content: [text] },
+    ]) {
+      const input = setup();
+      vi.mocked(input.fetcher).mockResolvedValue(Response.json({ status: "completed", output: [item] }));
+      await expect(processParentDocument(input)).rejects.toThrow();
+    }
+  });
   it("rejects hallucinated amounts or source quotes instead of auto-using them", async () => {
     const input = setup();
     vi.mocked(input.fetcher).mockResolvedValue({

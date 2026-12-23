@@ -2,6 +2,7 @@ import { PARENT_DOCUMENT_MODEL } from "./constants";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { structuredReply } from "./model-output";
 import {
   extractedFactsSchema,
   MAX_DOCUMENT_BYTES,
@@ -279,30 +280,8 @@ export async function processParentDocument(input: {
     },
   );
   if (!response.ok) throw new DocumentProcessingError("provider_unavailable");
-  const result = z
-    .object({
-      status: z.literal("completed"),
-      output: z.array(
-        z.object({
-          type: z.string(),
-          content: z
-            .array(z.object({ type: z.string(), text: z.string().optional() }))
-            .optional(),
-        }),
-      ),
-      usage: z
-        .object({
-          input_tokens: z.number().nonnegative(),
-          output_tokens: z.number().nonnegative(),
-        })
-        .optional(),
-    })
-    .parse(await response.json());
-  const text = result.output
-    .flatMap((item) => item.content ?? [])
-    .filter((item) => item.type === "output_text")
-    .map((item) => item.text ?? "")
-    .join("");
+  const result = structuredReply.parse(await response.json());
+  const text = result.output;
   if (!text || text.length > 20000)
     throw new DocumentProcessingError("ambiguous");
   let parsed: unknown;

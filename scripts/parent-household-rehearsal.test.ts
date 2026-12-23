@@ -109,6 +109,8 @@ it("proposes one strict field action from an empty test image without exposing t
 });
 
 it.each([
+  { output: [{ ...response.output[1], status: "incomplete" }] },
+  { output: [{ ...response.output[1], status: "in_progress" }] },
   { status: "incomplete" }, { service_tier: "priority" }, { model: "unexpected" }, { usage: null },
   { usage: { input_tokens: 130, output_tokens: 777 } }, { output: [] }, { output: [...response.output, response.output[1]] },
   { output: [{ ...response.output[1], arguments: '{"value":"Untrusted"}' }] },

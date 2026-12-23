@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { completedResponse } from "../src/lib/parent/model-output";
 import { coordinatorUsage } from "../src/lib/parent/coordinator";
 import type { Browser, Page } from "@playwright/test";
 import { COMPASS_HOUSEHOLD_HEADING, householdFieldsObserved } from "../src/lib/parent/compass-household-entry";
@@ -25,11 +26,11 @@ const fields = ["firstName", "lastName"] as const;
 const model = "gpt-6.3-astra";
 const maxOutput = 768;
 type Exchange = (body: object) => Promise<unknown>;
-const replySchema = z.object({
-  status: z.literal("completed"), service_tier: z.literal("default"), model: z.literal(model),
+const replySchema = completedResponse.extend({
+  service_tier: z.literal("default"), model: z.literal(model),
   output: z.array(z.discriminatedUnion("type", [
-    z.object({ type: z.literal("reasoning") }),
-    z.object({ type: z.literal("function_call"), call_id: z.string().regex(/^\S{1,256}$/),
+    z.object({ type: z.literal("reasoning"), status: z.literal("completed").optional() }),
+    z.object({ type: z.literal("function_call"), status: z.literal("completed").optional(), call_id: z.string().regex(/^\S{1,256}$/),
       name: z.literal(householdToolCall.name), arguments: z.string().max(32).regex(/^\s*\{\s*\}\s*$/) }),
   ])).max(4),
   usage: z.unknown(),

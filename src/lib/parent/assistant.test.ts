@@ -455,6 +455,8 @@ describe("request-grounded parent assistant", () => {
   it("rejects free prose, refusals and incomplete responses without showing fabricated success", async () => {
     for (const output of [
       Response.json({ status: "incomplete", output: [] }),
+      Response.json({ status: "completed", output: [{ type: "message", status: "incomplete",
+        content: [{ type: "output_text", text: JSON.stringify({ intro: "status", factIds: [], actionIds: [] }) }] }] }),
       Response.json({
         status: "completed",
         output: [

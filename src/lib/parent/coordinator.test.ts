@@ -79,6 +79,7 @@ describe("Responses support coordinator", () => {
     { example: "duplicate field in JSON", rounds: [[{ ...choose([]),
       arguments: '{"selections":[{"need":"electricity","programId":"uesf-utilities","programId":"peco-cap"}]}',
     }]] },
+    { example: "incomplete function call", rounds: [[{ ...choose([electricity]), status: "incomplete" }]] },
     { example: "unexpected tool", rounds: [[{ type: "computer_call" }, choose([electricity])]] },
     { example: "wrong function", rounds: [[{ ...choose([electricity]), name: "submit" }]] },
     { example: "oversized arguments", rounds: [[{ ...choose([electricity]), arguments: " ".repeat(4096) + choose([electricity]).arguments }]] },
