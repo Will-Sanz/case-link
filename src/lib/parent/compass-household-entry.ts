@@ -9,7 +9,12 @@ export const COMPASS_HOUSEHOLD_HEADING =
 export async function compassHouseholdEntryObserved(
   page: Page,
 ): Promise<boolean> {
-  if (page.url() !== COMPASS_HOUSEHOLD_ENTRY) return false;
+  return page.url() === COMPASS_HOUSEHOLD_ENTRY &&
+    await householdFieldsObserved(page) && page.url() === COMPASS_HOUSEHOLD_ENTRY;
+}
+
+/** Layout check only. The caller must separately verify destination and authority. */
+export async function householdFieldsObserved(page: Page) {
   if (
     !(await page
       .getByRole("heading", { name: COMPASS_HOUSEHOLD_HEADING, exact: true })
@@ -26,18 +31,14 @@ export async function compassHouseholdEntryObserved(
         required: element.hasAttribute("required"),
       })),
     );
-  return (
-    page.url() === COMPASS_HOUSEHOLD_ENTRY &&
-    [
-      ["firstName", "text"],
-      ["lastName", "text"],
-      ["dob-datepicker-date", "text"],
-      ["gender_male", "radio"],
-      ["gender_female", "radio"],
-    ].every(([id, type]) =>
-      fields.some(
-        (field) => field.id === id && field.type === type && field.required,
-      ),
-    )
-  );
+  return [
+    ["firstName", "text"],
+    ["lastName", "text"],
+    ["dob-datepicker-date", "text"],
+    ["gender_male", "radio"],
+    ["gender_female", "radio"],
+  ].every(([id, type]) => {
+    const matches = fields.filter(field => field.id === id);
+    return matches.length === 1 && matches[0].type === type && matches[0].required;
+  });
 }
