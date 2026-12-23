@@ -1,3 +1,4 @@
+import { PARENT_DOCUMENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -135,13 +136,13 @@ async function main() {
           assert(checkedCall);
           assert.equal(String(url), "https://api.openai.com/v1/responses");
           const body = JSON.parse(String(init?.body));
-          assert.equal(body.model, "gpt-6.1-sol");
+          assert.equal(body.model, PARENT_DOCUMENT_MODEL);
           assert.equal(body.store, false);
           assert.equal(body.text.format.type, "json_schema");
           assert.equal(body.text.format.strict, true);
           const sent = JSON.stringify(body.input);
           for (const canary of excluded) assert(!sent.includes(canary));
-          assert.deepEqual(JSON.parse(body.input[0].content).pages, [
+          assert.deepEqual(JSON.parse(body.input[1].content).pages, [
             { page: 1, text: expectedLines.join("\n") },
           ]);
           assert(calls < 2 && prior.calls + calls < 30);

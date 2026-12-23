@@ -8,7 +8,7 @@ import { readBoundedBody } from "../src/lib/parent/http";
 
 export const FOOD_DESCRIPTION_CORPUS_SHA = "6ea3e44b253e66bc26720507c355d6b3da030bfd2d85e59b282feb9607570a19";
 export const DESCRIPTION_EVAL_LIMITS = { calls: 80, counts: 80, batchCalls: 16, input: 8000, output: 1500, capNanoDollars: 5_000_000_000, reservationNanoDollars: 55_000_000 } as const;
-export const DESCRIPTION_EVAL_RATE_CARD = { checkedAt: "2026-11-19", model: "gpt-6.1-sol", tier: "default", region: "global", ordinary: 2000, cached: 100, write30m: 2500, write12h: 5000, output: 10000 } as const;
+export const DESCRIPTION_EVAL_RATE_CARD = { checkedAt: "2026-12-23", model: FOOD_DESCRIPTION_EVALUATION_BINDING.request.model, tier: "default", region: "global", ordinary: 2000, cached: 100, write30m: 2500, write12h: 5000, output: 10000 } as const;
 const ref = z.string().trim().min(1).max(300), sha = z.string().regex(/^[a-f0-9]{64}$/);
 const sealedPriorRunSchema = z.object({ runDirectory: z.string().refine(isAbsolute), configurationPath: z.string().refine(isAbsolute), configurationSha256: sha,
   evidenceSha256: sha, reservedPairs: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(7), z.literal(20), z.literal(13), z.literal(39), z.literal(10), z.literal(22), z.literal(63), z.literal(2), z.literal(5), z.literal(37), z.literal(19)]) }).strict();
@@ -17,7 +17,7 @@ export const descriptionEvaluationApprovalSchema = z.object({
   purpose: z.literal("optional_food_description_synthetic_evaluation_v1"), syntheticOnly: z.literal(true), approvalReference: ref,
   approvedUntil: z.iso.datetime({ offset: true }), processorReference: ref, noticeRetentionReference: ref, billingReference: ref,
   projectId: z.string().regex(/^proj_[A-Za-z0-9_-]{1,100}$/), projectMetadataReference: ref,
-  approvedResponseModelId: z.string().regex(/^gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?$/), region: z.literal("global"), serviceTier: z.literal("default"),
+  approvedResponseModelId: z.string().regex(/^gpt-6\.[12]-sol(?:-\d{4}-\d{2}-\d{2})?$/), region: z.literal("global"), serviceTier: z.literal("default"),
   fingerprint: z.literal(FOOD_DESCRIPTION_FINGERPRINT), corpusSha256: z.literal(FOOD_DESCRIPTION_CORPUS_SHA), adapterSha256: sha,
   rateCardDate: z.union([z.literal("2026-11-18"),z.literal("2026-11-19")]), maximumCalls: z.literal(80), maximumCountRequests: z.literal(80), maximumInputTokens: z.literal(8000),
   maximumOutputTokens: z.literal(1500), maximumNanoDollars: z.literal(5_000_000_000),
@@ -155,6 +155,9 @@ export async function withFoodDescriptionEvaluationBudget<T>(input: {
   approval: unknown; apiKey: string; now?: () => Date; fetcher?: typeof fetch;
 }, work: (budget: DescriptionEvaluationBudget) => Promise<T>): Promise<T> {
   const approval = descriptionEvaluationApprovalSchema.parse(input.approval), now = input.now ?? (() => new Date());
+  // Prior Sol reports remain readable but never authorize a different model.
+  const model = approval.approvedResponseModelId.replace(/-\d{4}-\d{2}-\d{2}$/, "");
+  if (model !== DESCRIPTION_EVAL_RATE_CARD.model) throw safeError();
   let permitted = true;
   // The corrected run narrows input only; its model/output settings and all prior reservations stay intact.
   const maximumInputTokens = (approval.aggregate?.maximumCalls === 315 || approval.aggregate?.maximumCalls === 334) ? 3000 : (approval.aggregate?.maximumCalls === 274 || approval.aggregate?.maximumCalls === 278) ? 6500 : approval.aggregate?.maximumCalls === 204 || approval.aggregate?.maximumCalls === 267 || approval.aggregate?.maximumCalls === 269 ? 7000 : approval.maximumInputTokens;

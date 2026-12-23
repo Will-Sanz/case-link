@@ -1,3 +1,4 @@
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -141,9 +142,9 @@ export async function runParentLiveSmoke(
         fetcher: async (url, init) => {
           assert.equal(String(url), "https://api.openai.com/v1/responses");
           const body = JSON.parse(String(init?.body));
-          assert.equal(body.model, "gpt-6.1-sol");
+          assert.equal(body.model, PARENT_MODEL);
           assert.equal(body.store, false);
-          const context = JSON.parse(body.input[0].content);
+          const context = JSON.parse(body.input[1].content);
           if (!test.mandate.allowedData.includes("income")) {
             assert(!("incomeAmount" in context.facts));
             assert(!("incomeFrequency" in context.facts));
@@ -263,7 +264,7 @@ export async function runParentLiveSmoke(
     recordedAt: new Date().toISOString(),
     scope: "direct_coordinator_routing_smoke_not_four_turn_live_corpus",
     limitations: "Routing selections do not establish preparation, delivery or outcomes. Unverified initial benefit journeys remain closed, including WIC; private WIC questions are not collected in these fixtures.",
-    model: "gpt-6.1-sol",
+    model: PARENT_MODEL,
     reasoningEffort: "medium",
     store: false,
     maximumCalls,

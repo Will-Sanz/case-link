@@ -1,4 +1,5 @@
 /** Actual local Auth, email, browser and Data API checks. One labeled lost ACK follows a real server write; no remote targets. */
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -728,13 +729,13 @@ async function main() {
           "The in-process synthetic description exchange accepts only the fixed Responses request and never performs network I/O.");
         const headers = new Headers(init.headers), body = JSON.parse(String(init.body)), projection = JSON.parse(body.input[0].content);
         check(headers.get("OpenAI-Project") === "proj_synthetic" && headers.get("Authorization") === "Bearer isolated-native-no-provider-key"
-          && body.model === "gpt-6.1-sol" && body.service_tier === "default" && body.store === false && body.max_output_tokens === 1500
+          && body.model === PARENT_MODEL && body.service_tier === "default" && body.store === false && body.max_output_tokens === 1500
           && body.text?.format?.strict === true && body.reasoning?.effort === "high" && !["tools", "metadata", "conversation", "previous_response_id"].some(key => key in body),
         "The synthetic exchange verifies the exact pinned project/model/tier/schema, no storage and no tools before supplying fixture bytes.");
         check(!/DescriptionProfileCanary|DescriptionProfileCorrected|145 Synthetic Lane|primaryPerson|homeAddress|ownerId|requestId|household_id/.test(body.input[0].content)
           && typeof projection.description === "string", "Only minimized food routing information reaches the explicit synthetic exchange; private profile/application fields and IDs stay outside it.");
         descriptionFetches++; await beforeReply?.();
-        return Response.json({ id: "resp_isolated_native_fixture", model: "gpt-6.1-sol", service_tier: "default", status: "completed",
+        return Response.json({ id: "resp_isolated_native_fixture", model: PARENT_MODEL, service_tier: "default", status: "completed",
           usage: { input_tokens: 200, output_tokens: 80, total_tokens: 280, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0,
             cache_write_tokens_details: { ttl_30m_tokens: 0, ttl_12h_tokens: 0 } }, output_tokens_details: { reasoning_tokens: 0 } },
           output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(selection) }] }] }, { headers: { "x-request-id": "req_isolated_native_fixture" } });
@@ -1038,7 +1039,7 @@ async function main() {
       for (const id of [aFoodId, privateId]) await descriptionStop(descriptionOwner.page, id);
 
       stage = "native exact need coverage, reverse disjoint start and original-scope audit";
-      const renewal = await descriptionStart(descriptionOwner.page, descriptionPacket(deadline, ["snap_renewal"], ["uesf-benefits"]));
+      const renewal = await descriptionStart(descriptionOwner.page, descriptionPacket(deadline, ["snap_renewal"], ["snap-pa"]));
       const b = await descriptionCreate(descriptionOwner), bSource = { draftId: b, revision: 1 };
       const bText = "Food now and a problem with the benefit card.";
       await descriptionQueue(descriptionOwner, b, 0, { description: bText, screenLocale: "es" }, {
@@ -1047,7 +1048,7 @@ async function main() {
       await descriptionTurn({ needIds: ["food_now", "snap_problem"], selections: [], assertions: [{ questionId: "existingIssue", value: "card", span: { text: "card" } }], exclusions: [], questionIds: [], outOfScope: null });
       const bView = await descriptionResult(descriptionOwner.page, b, 1);
       check(bView.needIds.includes("snap_problem") && bView.needIds.includes("food_now"), "A current renewal-only mandate cannot suppress a separately needed card-problem journey.");
-      const problemBody = descriptionPacket(deadline, ["snap_problem"], ["uesf-benefits"], bSource), problemKeys = [randomUUID(), randomUUID()];
+      const problemBody = descriptionPacket(deadline, ["snap_problem"], ["snap-pa"], bSource), problemKeys = [randomUUID(), randomUUID()];
       const problemRace = await Promise.all(problemKeys.map(key => descriptionHttp(descriptionOwner.page, "POST", "/requests", problemBody, key)));
       check(problemRace.filter(response => response.status() === 201).length === 1 && problemRace.filter(response => response.status() === 409).length === 1,
         "Two real concurrent overlapping starts create one exact need/request/mandate/job and reject the losing source use.");

@@ -1142,8 +1142,8 @@ describe("synthetic reference-only protected SNAP worker", () => {
         expect(url).toBe("https://api.openai.com/v1/responses");
         expect(test.database.query.mock.calls.filter(([sql]) => sql.includes("parent_reserve_ai_call"))).toHaveLength(model.mock.calls.length);
         const body = JSON.parse(String(init?.body));
-        expect(body).toMatchObject({ model: "gpt-6.1-sol", store: false, max_output_tokens: 3000 });
-        expect(JSON.parse(body.input[0].content)).toMatchObject({ needs: ["snap_new"], authorizedRecipients: ["snap-pa"] });
+        expect(body).toMatchObject({ model: "gpt-6.2-sol", store: false, max_output_tokens: 3000 });
+        expect(JSON.parse(body.input[1].content)).toMatchObject({ needs: ["snap_new"], authorizedRecipients: ["snap-pa"] });
         expect(String(init?.body)).not.toMatch(/protectedSnapPacket|snapshotHash|contentSha256|authorizationId|verificationId|strokes|ssn/i);
         for (const id of [test.intent.packetId, test.intent.authorizationId, test.intent.snapshotId, test.intent.requestId])
           expect(String(init?.body)).not.toContain(id);
@@ -1153,7 +1153,7 @@ describe("synthetic reference-only protected SNAP worker", () => {
       });
       test.options.fetcher = model;
       expect(await runOneParentJob(test.options)).toEqual({ state: "saved" });
-      expect(model).toHaveBeenCalledTimes(2);
+      expect(model).toHaveBeenCalledOnce();
       expect(test.checker.prepareCapture).toHaveBeenCalledOnce();
       expect(test.port.execute).not.toHaveBeenCalled(); expect(test.port.reconcile).not.toHaveBeenCalled();
       expect(test.execute).not.toHaveBeenCalled(); expect(test.state.prepared).toEqual([]);

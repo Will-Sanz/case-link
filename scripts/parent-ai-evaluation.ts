@@ -1,3 +1,4 @@
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import { createHash } from "node:crypto";
 import {
   coordinateSupport,
@@ -768,7 +769,7 @@ export function summarizeParentEvaluation(
     evaluationTime: PARENT_EVALUATION_NOW,
     mode,
     sourceHash,
-    model: mode === "live" ? "gpt-6.1-sol" : "not_called",
+    model: mode === "live" ? PARENT_MODEL : "not_called",
     reasoningEffort: "medium",
     cases: results.length,
     blockedInitialJourneyCases: results.filter(result => result.implementationBlock !== null).length,

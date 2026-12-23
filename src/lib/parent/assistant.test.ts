@@ -79,7 +79,7 @@ describe("request-grounded parent assistant", () => {
     const account = { language: "es", contactPreference: "email", quietHoursStart: 20, quietHoursEnd: 8, updatedAt: "2026-10-25T16:00:00Z" };
     const fetcher = vi.fn(async () => response({ intro: "status", factIds: ["account-language", "account-updates", "household-size"], actionIds: [] })) as typeof fetch;
     const result = await answerParentQuestion({ snapshot: snapshot({ account }), question: "What are my account preferences and household details?", apiKey: "synthetic-key", now: fixtureNow, fetcher, beforeCall: async () => {} });
-    const input = JSON.parse(JSON.parse(String(vi.mocked(fetcher).mock.calls[0][1]?.body)).input[0].content);
+    const input = JSON.parse(JSON.parse(String(vi.mocked(fetcher).mock.calls[0][1]?.body)).input[1].content);
     expect(input.facts).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "account-language", text: expect.stringContaining("Spanish") }),
       expect.objectContaining({ id: "account-updates", text: expect.stringContaining("requires a verified") }),
@@ -124,7 +124,8 @@ describe("request-grounded parent assistant", () => {
     expect(beforeCall).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledOnce();
     expect(bodies[0]).toMatchObject({
-      model: "gpt-6.1-sol",
+      model: "gpt-6.2-sol",
+      input: [{ role: "developer" }, { role: "user" }],
       store: false,
       text: { format: { strict: true } },
     });
@@ -258,7 +259,7 @@ describe("request-grounded parent assistant", () => {
       beforeCall: async () => {},
     });
     const body = JSON.parse(String(vi.mocked(fetcher).mock.calls[0][1]?.body));
-    const context = JSON.parse(body.input[0].content);
+    const context = JSON.parse(body.input[1].content);
     expect(context.history).toEqual([
       { facts: [statusText] },
     ]);

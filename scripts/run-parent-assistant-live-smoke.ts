@@ -1,3 +1,4 @@
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -169,11 +170,11 @@ export async function runParentAssistantLiveSmoke(
         fetcher: async (url, init) => {
           assert.equal(String(url), "https://api.openai.com/v1/responses");
           const body = JSON.parse(String(init?.body));
-          assert.equal(body.model, "gpt-6.1-sol");
+          assert.equal(body.model, PARENT_MODEL);
           assert.equal(body.store, false);
           assert(!("previous_response_id" in body));
           assert(!("tools" in body));
-          const context = JSON.parse(body.input[0].content);
+          const context = JSON.parse(body.input[1].content);
           assert(!("request" in context));
           assert(!("documents" in context));
           assert(!("household_id" in context));
@@ -248,7 +249,7 @@ export async function runParentAssistantLiveSmoke(
   }
   return {
     syntheticOnly: true,
-    model: "gpt-6.1-sol",
+    model: PARENT_MODEL,
     store: false,
     maximumCalls,
     calls,

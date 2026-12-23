@@ -26,7 +26,7 @@ describe("one reserved private food interpretation turn", () => {
     const [url, init] = options.fetcher.mock.calls[0], body = JSON.parse(String(init!.body));
     expect(url).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.endpoint);
     expect(init?.method).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.method); expect(init?.redirect).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.redirect); expect(init).toMatchObject({ redirect: "error", headers: expect.objectContaining({ "OpenAI-Project": "proj_synthetic" }) });
-    expect(body).toMatchObject({ model: "gpt-6.1-sol", service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" } });
+    expect(body).toMatchObject({ model: "gpt-6.2-sol", service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" } });
     const { input: variableInput, ...fixedRequest } = body; expect(variableInput).toHaveLength(1);
     expect(fixedRequest).toEqual(FOOD_DESCRIPTION_EVALUATION_BINDING.request);
     expect(fixedRequest.instructions).toContain("An application described only as started is not evidence it was submitted.");

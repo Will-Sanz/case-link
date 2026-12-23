@@ -1,3 +1,4 @@
+import { PARENT_MODEL } from "./constants";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { buildFoodDescriptionProjection, foodDescriptionContextSchema, foodDescriptionInputSchema, foodDescriptionNeedSchema, foodDescriptionSelectionSchema, validateFoodDescriptionSelection } from "./food-description";
@@ -22,7 +23,7 @@ const outputSchema = z.toJSONSchema(modelSelectionSchema, { target: "draft-07", 
 delete outputSchema.$schema;
 const evaluatedTransport = { endpoint: "https://api.openai.com/v1/responses", method: "POST", redirect: "error", contentType: "application/json", projectHeader: "OpenAI-Project" } as const;
 const evaluatedRequest = {
-  model: "gpt-6.1-sol", service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" }, instructions,
+  model: PARENT_MODEL, service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" }, instructions,
   text: { format: { type: "json_schema", name: "parent_food_description", strict: true, schema: outputSchema } },
 } as const;
 /** Bump the guard version for assessed projection/validation changes; changing any dispatched setting changes this binding. */

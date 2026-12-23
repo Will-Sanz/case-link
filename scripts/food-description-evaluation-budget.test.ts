@@ -17,7 +17,7 @@ function setup() {
   const dir = join(root, "approved-run");
   const approval = { purpose: "optional_food_description_synthetic_evaluation_v1", syntheticOnly: true, approvalReference: "SYNTHETIC TEST ONLY",
     approvedUntil: "2026-11-18T23:00:00Z", processorReference: "synthetic", noticeRetentionReference: "synthetic", billingReference: "synthetic",
-    projectId: "proj_synthetic", projectMetadataReference: "synthetic Standard global", approvedResponseModelId: "gpt-6.1-sol", region: "global", serviceTier: "default",
+    projectId: "proj_synthetic", projectMetadataReference: "synthetic Standard global", approvedResponseModelId: "gpt-6.2-sol", region: "global", serviceTier: "default",
     fingerprint: FOOD_DESCRIPTION_FINGERPRINT, corpusSha256: FOOD_DESCRIPTION_CORPUS_SHA, adapterSha256: "a".repeat(64), rateCardDate: "2026-11-18",
     maximumCalls: 80, maximumCountRequests: 80, maximumInputTokens: 8000, maximumOutputTokens: 1500, maximumNanoDollars: 5_000_000_000, runDirectory: dir };
   const context = { expectedOwnerId: "00000000-0000-4000-8000-000000000001", ownerId: "00000000-0000-4000-8000-000000000001", expectedRevision: 1, revision: 1,
@@ -25,13 +25,22 @@ function setup() {
   const projection = buildFoodDescriptionProjection({ description: "Food tomorrow", screenLocale: "en" }, context, now());
   const body = { ...FOOD_DESCRIPTION_EVALUATION_BINDING.request, input: [{ role: "user", content: JSON.stringify(projection) }] };
   const init = { method: "POST", redirect: "error" as const, headers: { "Authorization": "Bearer synthetic", "Content-Type": "application/json", "OpenAI-Project": "proj_synthetic" }, body: JSON.stringify(body) };
-  const data = { model: "gpt-6.1-sol", service_tier: "default", status: "completed", id: "resp_synthetic", usage: { input_tokens: 100, output_tokens: 40, total_tokens: 140,
+  const data = { model: "gpt-6.2-sol", service_tier: "default", status: "completed", id: "resp_synthetic", usage: { input_tokens: 100, output_tokens: 40, total_tokens: 140,
     input_tokens_details: { cached_tokens: 20, cache_write_tokens: 50, cache_write_tokens_details: { ttl_30m_tokens: 20, ttl_12h_tokens: 30 } }, output_tokens_details: { reasoning_tokens: 10 } } };
   const fetcher = vi.fn<typeof fetch>().mockImplementation(async url => String(url).endsWith("/input_tokens") ? Response.json({ object: "response.input_tokens", input_tokens: 100 }) : Response.json(data));
   return { dir, approval, init, body, data, fetcher, options: { approval, apiKey: "synthetic", now, fetcher } };
 }
 const endpoint = "https://api.openai.com/v1/responses";
 describe("one approved persistent optional-description spending run", () => {
+  it("rejects a prior model approval before reserving or contacting either endpoint", async () => {
+    const { options, approval, fetcher } = setup();
+    const work = vi.fn();
+    await expect(withFoodDescriptionEvaluationBudget({
+      ...options, approval: { ...approval, approvedResponseModelId: "gpt-6.1-sol" },
+    }, work)).rejects.toThrow();
+    expect(work).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("flushes immutable reservation before count and dispatch, counts the exact supported fields, and preserves complete subset cost", async () => {
     const s = setup(), original = s.fetcher.getMockImplementation()!;
     s.fetcher.mockImplementation(async (url, init) => {
@@ -63,7 +72,7 @@ describe("one approved persistent optional-description spending run", () => {
     if (kind === "timeout") s.fetcher.mockRejectedValue(new Error("synthetic unknown"));
     else if (kind.startsWith("count")) s.fetcher.mockResolvedValue(Response.json(kind === "count oversized" ? { object: "response.input_tokens", input_tokens: 8001 } : { input_tokens: 100 }));
     else {
-      const reply = { ...s.data, ...(kind === "wrong model" ? { model: "gpt-6.2-sol" } : kind === "wrong tier" ? { service_tier: "priority" } : kind === "incomplete" ? { status: "incomplete" } : {}),
+      const reply = { ...s.data, ...(kind === "wrong model" ? { model: "gpt-6.1-sol" } : kind === "wrong tier" ? { service_tier: "priority" } : kind === "incomplete" ? { status: "incomplete" } : {}),
         usage: kind === "missing usage" ? null : kind === "output oversized" ? { ...s.data.usage, output_tokens: 1501, total_tokens: 1601 } : s.data.usage };
       s.fetcher.mockImplementation(async url => String(url).endsWith("/input_tokens") ? Response.json({ object: "response.input_tokens", input_tokens: 100 }) : Response.json(reply));
     }

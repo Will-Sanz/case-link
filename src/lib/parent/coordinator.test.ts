@@ -22,6 +22,17 @@ const messages = (fetcher: ReturnType<typeof respond>, round: number) =>
   JSON.parse(String(fetcher.mock.calls[round][1]?.body)).input;
 
 describe("Responses support coordinator", () => {
+  it("stops after a complete validated batch without paying for a closing message", async () => {
+    const fetcher = respond([choose([electricity])]);
+    const beforeCall = vi.fn(async () => {});
+    const result = await coordinateSupport({ ...coordinatorInput, request: ambiguous, fetcher, beforeCall });
+    expect(beforeCall).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ modelCalls: 1, inputTokens: 12, outputTokens: 5, usageComplete: true });
+    expect(result.plan.model).toBe("gpt-6.2-sol");
+    expect(messages(fetcher, 0).map((m: { role: string }) => m.role)).toEqual(["developer", "user"]);
+    expect(result.plan.routes[0].programId).toBe("peco-cap");
+  });
   it("offers and accepts only current need-program pairs even for shared programs", async () => {
     const request = fixtureRequest({
       intake: fixtureIntake({ needs: ["electricity", "water"], utilityProviders: ["peco", "pwd"] }),
@@ -33,13 +44,14 @@ describe("Responses support coordinator", () => {
     });
     const fetcher = respond([choose([alternative, { need: "water", programId: "uesf-utilities" }])]);
     const result = await coordinateSupport({ ...coordinatorInput, request, fetcher });
-    const context = JSON.parse(messages(fetcher, 0)[0].content);
+    const context = JSON.parse(messages(fetcher, 0)[1].content);
     expect(context.needs).toEqual(["electricity"]);
     expect(context.facts.utilityProviders).toEqual(["peco"]);
     expect(context.programs).toMatchObject([{ id: "uesf-utilities", needs: ["electricity"] }]);
     expect(context.authorizedRecipients).toEqual(["uesf-utilities"]);
     expect(context.needFacts).toEqual([]);
-    expect(JSON.parse(messages(fetcher, 1).at(-1).output)).toEqual({ accepted: ["electricity"], rejected: 1 });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.plan.routes[0].programId).toBe("uesf-utilities");
     expect(result.plan.routes).toMatchObject([{ state: "prepared" }, { state: "unresolved" }]);
   });
   it("falls back to the sole current candidate without attributing a stale choice to the model", async () => {
@@ -50,7 +62,7 @@ describe("Responses support coordinator", () => {
     });
     const fetcher = respond([choose([{ need: "food_now", programId: "philly-food" }])]);
     const result = await coordinateSupport({ ...coordinatorInput, request, now: new Date("2026-12-01"), fetcher });
-    const context = JSON.parse(messages(fetcher, 0)[0].content);
+    const context = JSON.parse(messages(fetcher, 0)[1].content);
     expect(context.authorizedRecipients).toEqual([fresh]);
     expect(context.facts).not.toHaveProperty("utilityProviders");
     expect(JSON.parse(messages(fetcher, 1).at(-1).output)).toEqual({ accepted: [], rejected: 1 });
@@ -78,7 +90,11 @@ describe("Responses support coordinator", () => {
     { example: "no choice among alternatives", rounds: [[]] },
   ])("never silently picks the first of multiple programs after $example", async ({ rounds }) => {
     const fetcher = respond(...rounds);
-    await expect(coordinateSupport({ ...coordinatorInput, request: ambiguous, fetcher })).rejects.toThrow();
+    // Only incomplete batches may need a continuation.
+    const request = rounds.length > 1 ? fixtureRequest({
+      mandate: fixtureMandate({ recipientIds: ["philly-food", "peco-cap", "uesf-utilities"] }),
+    }) : ambiguous;
+    await expect(coordinateSupport({ ...coordinatorInput, request, fetcher })).rejects.toThrow();
   });
   it.each([undefined, null, { input_tokens: 2 }, { input_tokens: -1, output_tokens: 0 },
     { input_tokens: 1.5, output_tokens: 1 }, { ...usage, total_tokens: 22 },
@@ -163,7 +179,7 @@ describe("Responses support coordinator", () => {
     });
     expect(result).toMatchObject({ modelCalls: 2, usageComplete: true, inputTokens: 24, outputTokens: 10 });
     expect(beforeCall).toHaveBeenCalledTimes(2);
-    expect(bodies[0]).toMatchObject({ model: "gpt-6.1-sol", store: false });
+    expect(bodies[0]).toMatchObject({ model: "gpt-6.2-sol", store: false });
     expect(JSON.stringify(bodies[1])).toContain("function_call_output");
     expect(result.plan.routes.every((r) => r.state === "prepared")).toBe(true);
     expect(JSON.stringify(result.plan)).not.toContain("Everything is approved");
@@ -231,7 +247,7 @@ describe("Responses support coordinator", () => {
       apiKey: "synthetic-key",
       fetcher,
     });
-    const content = JSON.parse(JSON.parse(body).input[0].content);
+    const content = JSON.parse(JSON.parse(body).input[1].content);
     expect(content.facts).toMatchObject({ householdSize: 3, zip: "19104" });
     expect(content.facts).not.toHaveProperty("incomeAmount");
     expect(content.facts).not.toHaveProperty("shutoffDate");
@@ -257,7 +273,7 @@ describe("Responses support coordinator", () => {
         return Response.json({ status: "completed", output: [] });
       }) as typeof fetch,
     });
-    const content = JSON.parse(JSON.parse(body).input[0].content);
+    const content = JSON.parse(JSON.parse(body).input[1].content);
     expect(content.facts).toHaveProperty("zip", "19104");
     expect(content.facts).not.toHaveProperty("householdSize");
     expect(content.facts).not.toHaveProperty("incomeAmount");

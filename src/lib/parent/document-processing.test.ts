@@ -79,7 +79,7 @@ describe("private document source and structured extraction", () => {
       "PECO\nBill date 2026-10-20\nAmount due $50.00\nTotal balance $100.00\nDue date 2026-11-01",
     );
   });
-  it("sends minimized facts to Sol with strict output and no provider storage, and grounds every value", async () => {
+  it("sends minimized facts to Astra with strict output and no provider storage, and grounds every value", async () => {
     const input = setup();
     const result = await processParentDocument(input);
     expect(result.facts).toEqual(facts);
@@ -88,7 +88,8 @@ describe("private document source and structured extraction", () => {
     const body = JSON.parse(
       String(vi.mocked(input.fetcher).mock.calls[0][1]?.body),
     );
-    expect(body.model).toBe("gpt-6.1-sol");
+    expect(body.model).toBe("gpt-6.3-astra");
+    expect(body.input).toMatchObject([{ role: "developer" }, { role: "user" }]);
     expect(body.store).toBe(false);
     expect(body.text.format.strict).toBe(true);
     const serialized = JSON.stringify(body.input);
