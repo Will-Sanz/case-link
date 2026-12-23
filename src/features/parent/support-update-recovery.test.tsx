@@ -27,7 +27,7 @@ it("freezes every accepted permission control while its first write is pending",
       authorization: { expiresAt: new Date(Date.now()+86400000).toISOString() },
       update: { ownerId: "11111111-1111-4111-8111-111111111111", receipt: null, issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now()+86400000).toISOString() } }) };
   }));
-  render(<PermissionEditor request={request} onChange={vi.fn()}/>);
+  render(<PermissionEditor request={request} reviewedProgramIds={request.mandate.recipientIds} onChange={vi.fn()}/>);
   fireEvent.click(screen.getByRole("button", { name: "Change or renew permission" }));
   fireEvent.click(screen.getByLabelText(/I authorize these programs/));
   fireEvent.click(screen.getByRole("button", { name: "Save updated permission" }));
@@ -45,12 +45,12 @@ it("does not discard permission editing in a different request when an older sav
       authorization: { expiresAt: new Date(Date.now()+86400000).toISOString() },
       update: { ownerId: "11111111-1111-4111-8111-111111111111", receipt: null, issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now()+86400000).toISOString() } }) };
   }));
-  const { rerender } = render(<PermissionEditor request={first} onChange={onChange}/>);
+  const { rerender } = render(<PermissionEditor request={first} reviewedProgramIds={first.mandate.recipientIds} onChange={onChange}/>);
   fireEvent.click(screen.getByRole("button", { name: "Change or renew permission" }));
   fireEvent.click(screen.getByLabelText(/I authorize these programs/));
   fireEvent.click(screen.getByRole("button", { name: "Save updated permission" }));
   await waitFor(() => expect(posted).toBe(true));
-  rerender(<PermissionEditor request={next} onChange={onChange}/>);
+  rerender(<PermissionEditor request={next} reviewedProgramIds={next.mandate.recipientIds} onChange={onChange}/>);
   resolve({ ok: true, status: 200, json: async () => ({ ok: true, request: first }) });
   await new Promise(done => setTimeout(done, 5));
   expect(onChange).not.toHaveBeenCalled();
@@ -91,13 +91,15 @@ it("leaves and reopens uncertain permission without replacing the accepted body 
     throw new Error("lost response");
   });
   vi.stubGlobal("fetch", withSupportUpdateReceipts(writes, request, { permission: true, commitUnknown: true }));
-  render(<PermissionEditor request={request} onChange={onChange}/>);
+  const { rerender } = render(<PermissionEditor request={request} reviewedProgramIds={request.mandate.recipientIds} onChange={onChange}/>);
   fireEvent.click(screen.getByRole("button", { name: "Change or renew permission" }));
   fireEvent.click(screen.getByLabelText("Consented documents and extracted facts"));
   fireEvent.click(screen.getByLabelText(/I authorize these programs/)); fireEvent.click(screen.getByRole("button", { name: "Save updated permission" }));
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Close editor; this save is still being checked" }));
+  rerender(<PermissionEditor request={request} reviewedProgramIds={[]} onChange={onChange}/>);
   fireEvent.click(screen.getByRole("button", { name: "Change or renew permission" }));
+  expect(screen.queryByText(/No programs are available/)).toBeNull();
   expect((screen.getByLabelText(/I authorize these programs/) as HTMLInputElement).checked).toBe(true);
   expect(screen.getByLabelText("Consented documents and extracted facts").matches(":disabled")).toBe(true);
   expect((screen.getByLabelText("Consented documents and extracted facts") as HTMLInputElement).checked).toBe(false);

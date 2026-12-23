@@ -5,6 +5,7 @@ import { factAnswerSchema, factAnswerBundleSchema, type FactAnswer, type FactAns
 import { mandateSchema, type ServiceMandate } from "./domain";
 import { validateMandate } from "./policy";
 import { getParentAuthorizationWindow } from "./authorization-window";
+import { checkRenewalRecipients } from "./support-update-data";
 
 async function mutate(
   name: string,
@@ -53,6 +54,7 @@ export async function replaceParentMandate(
     throw new Error(
       "Check the named programs and permission expiry before saving.",
     );
+  await checkRenewalRecipients(id, version, parsed.recipientIds, authorization.issuedAt);
   await mutate("parent_replace_mandate", {
     p_request_id: z.uuid().parse(id),
     p_mandate: parsed,

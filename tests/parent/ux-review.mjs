@@ -125,7 +125,7 @@ try {
       const url = new URL(route.request().url()),
         method = route.request().method();
       let status = 200,
-        body = { ok: true, request: activeRequest, progress: savedProgress };
+        body = { ok: true, request: activeRequest, progress: savedProgress, reviewedProgramIds: activeRequest.mandate.recipientIds };
       if (url.pathname === `/api/parent/requests/${request.id}` && method === "GET" && url.searchParams.has("updateKey")) {
         const key = url.searchParams.get("updateKey");
         assert.match(key, /^[0-9a-f-]{36}$/i);

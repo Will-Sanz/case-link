@@ -57,7 +57,7 @@ it.each(['group','permission'])('redacts the %s controls and reloads the parent 
   if(posted)return reply({error:'Owned read denied'},404);
   return reply({request,update:{ownerId:owner,receipt:null,issuedAt:'2026-11-18T12:00:00Z',expiresAt:'2026-12-18T12:00:00Z'}});
  }));
- render(kind==='group'?<NecessaryAnswers request={request} onChange={changed}/>:<PermissionEditor request={request} onChange={changed}/>);
+ render(kind==='group'?<NecessaryAnswers request={request} onChange={changed}/>:<PermissionEditor request={request} reviewedProgramIds={request.mandate.recipientIds} onChange={changed}/>);
  if(kind==='permission'){fireEvent.click(screen.getByRole('button',{name:'Change or renew permission'}));fireEvent.click(screen.getByLabelText(/I authorize these programs/));fireEvent.click(screen.getByRole('button',{name:'Save updated permission'}));}
  else {fireEvent.change(screen.getByLabelText('Your answer'),{target:{value:'867.53'}});fireEvent.click(screen.getByRole('button',{name:'Save all answers and continue'}));}
  await screen.findByRole('alert');expect(screen.queryByRole('textbox')).toBeNull();expect(screen.queryByRole('spinbutton')).toBeNull();expect(screen.queryByRole('checkbox')).toBeNull();expect(changed).toHaveBeenCalledOnce();

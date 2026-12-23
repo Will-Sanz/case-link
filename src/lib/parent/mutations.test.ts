@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   rpc: vi.fn(),
   window: vi.fn(),
+  needs: vi.fn(),
 }));
 vi.mock("./auth", () => ({ requireParentSession: mocks.session }));
 vi.mock("./authorization-window", () => ({
@@ -16,7 +17,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2028-01-01T00:00:00Z"));
-  mocks.session.mockResolvedValue({ supabase: { rpc: mocks.rpc } });
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: mocks.needs };
+  mocks.session.mockResolvedValue({ supabase: { rpc: mocks.rpc, from: () => query } });
+  mocks.needs.mockResolvedValue({ data: { version: 3, needs: fixtureRequest().intake.needs }, error: null });
   mocks.rpc.mockResolvedValue({ error: null });
   mocks.window.mockResolvedValue({
     issuedAt: "2026-10-26T12:00:00.000Z",
@@ -80,6 +83,13 @@ describe("atomic factual answer mutation", () => {
 afterEach(() => vi.useRealTimers());
 
 describe("authoritative permission renewal", () => {
+  it("also refuses a stale recipient on the legacy unkeyed path", async () => {
+    mocks.window.mockResolvedValue({ issuedAt: "2026-12-23T12:00:00Z" });
+    mocks.needs.mockResolvedValue({ data: { version: 3, needs: ["snap_problem"] }, error: null });
+    const mandate = fixtureMandate({ recipientIds: ["uesf-benefits"], expiresAt: "2027-01-15T12:00:00Z" });
+    await expect(replaceParentMandate(fixtureRequest().id, mandate, 3)).rejects.toThrow("parent_invalid_input");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("preserves the exact quoted or shorter deadline and version despite a wrong web clock", async () => {
     for (const expiresAt of [
       "2026-11-25T12:00:00.000Z",

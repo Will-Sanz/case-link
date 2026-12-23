@@ -172,6 +172,8 @@ const spanish = {
   "Permission for up to 30 days": "Permiso por hasta 30 días",
   "Choose exactly who can receive information and what CaseLink can use. Removing permission stops new uses; information already delivered may remain with its recipient.": "Elija exactamente quién puede recibir información y qué puede usar CaseLink. Quitar el permiso detiene nuevos usos. La información ya entregada puede permanecer con su destinatario.",
   "Named programs": "Programas nombrados",
+  "The new permission will leave out programs we can’t verify for this request.": "En el nuevo permiso no se incluirán los programas que no podemos verificar para esta solicitud.",
+  "No programs are available for renewal right now. Your saved permission is unchanged. You can still pause or cancel this request.": "Por ahora no hay programas disponibles para renovar el permiso. Su permiso guardado no cambia. Aún puede pausar o cancelar esta solicitud.",
   "Information CaseLink may use": "Información que CaseLink puede usar",
   "Household and routing details": "Datos del hogar y de orientación del servicio",
   "Income details": "Datos de ingresos",

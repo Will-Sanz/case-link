@@ -7,23 +7,52 @@ import { parentError } from "./http";
 import { supportUpdateSchema } from "./support-update";
 const id = fixtureRequest().id, key = "22222222-2222-4222-8222-222222222222", ownerId = "33333333-3333-4333-8333-333333333333";
 const receipt = { id: key, key, requestId: id, action: "replace_mandate", baseVersion: 1, resultVersion: 2, recordedAt: "2026-11-18T12:00:00Z" };
+const oldReceipt = { id: key, idempotency_key: key, request_id: id, action: receipt.action, base_version: 1, result_version: 2, created_at: receipt.recordedAt };
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.session.mockResolvedValue({ user: { id: ownerId }, supabase: { rpc: mocks.rpc, from: mocks.from } });
+  vi.resetAllMocks(); mocks.session.mockResolvedValue({ user: { id: ownerId }, supabase: { rpc: mocks.rpc, from: mocks.from } });
   mocks.rpc.mockResolvedValue({ data: receipt, error: null }); mocks.from.mockReturnValue(mocks.query);
   mocks.query.select.mockReturnValue(mocks.query); mocks.query.eq.mockReturnValue(mocks.query);
   mocks.query.maybeSingle.mockResolvedValue({ data: null, error: null });
 });
 it("delegates a structurally valid exact historical mandate without a new authorization quote", async () => {
-  const value = { action: "replace_mandate" as const, version: 1, mandate: fixtureMandate({ expiresAt: "2020-01-01T00:00:00Z" }) };
+  mocks.query.maybeSingle.mockResolvedValueOnce({ data: oldReceipt, error: null });
+  const value = { action: "replace_mandate" as const, version: 1, mandate: fixtureMandate({ recipientIds: ["uesf-benefits"], expiresAt: "2020-01-01T00:00:00Z" }) };
   expect(await applySupportUpdate(id, key, value)).toEqual({ ownerId, receipt });
   expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("parent_apply_support_update", { p_request_id: id, p_idempotency_key: key, p_update: value });
+  expect(mocks.from).not.toHaveBeenCalledWith("parent_requests");
+});
+it.each(["uesf-benefits", "peco-cap", "snap-pa"])("checks a new permission for %s against the owned needs and current database date", async program => {
+  const expiresAt = "2027-01-15T12:00:00Z";
+  mocks.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+    .mockResolvedValueOnce({ data: { version: 1, needs: ["snap_problem"] }, error: null });
+  mocks.rpc.mockResolvedValueOnce({ data: { issuedAt: "2026-12-23T12:00:00Z", expiresAt }, error: null });
+  const value = { action: "replace_mandate" as const, version: 1, mandate: fixtureMandate({ recipientIds: [program], expiresAt }) };
+  if (program === "snap-pa") {
+    expect(await applySupportUpdate(id, key, value)).toEqual({ ownerId, receipt });
+    expect(mocks.rpc).toHaveBeenLastCalledWith("parent_apply_support_update", { p_request_id: id, p_idempotency_key: key, p_update: value });
+  } else {
+    await expect(applySupportUpdate(id, key, value)).rejects.toThrow("parent_invalid_input");
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("parent_authorization_window");
+  }
+  expect(mocks.query.select).toHaveBeenCalledWith("version,needs:intake->needs");
+  expect(mocks.query.eq).toHaveBeenCalledWith("id", id);
 });
 it.each([["PT409", "This request changed"], ["40001", "This request changed"], ["42501", "This request is unavailable"], ["23514", "parent_invalid_input"]])("maps %s without leaking private database details", async (code, expected) => {
   mocks.rpc.mockResolvedValueOnce({ error: { code, message: "PrivateFactCanary" } });
   await expect(applySupportUpdate(id, key, { action: "booking_preference", version: 1, preference: "any_weekday" })).rejects.toThrow(expected);
 });
+it.each([
+  [null, "This request is unavailable"],
+  [{ version: 2, needs: ["snap_problem"] }, "This request changed"],
+  [{ version: 1, needs: null }, "temporarily unavailable"],
+] as const)("never renews when the owned request changed or cannot be verified (%j)", async (data, message) => {
+  mocks.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data, error: null });
+  mocks.rpc.mockResolvedValueOnce({ data: { issuedAt: "2026-12-23T12:00:00Z", expiresAt: "2027-01-15T12:00:00Z" }, error: null });
+  await expect(applySupportUpdate(id, key, { action: "replace_mandate", version: 1, mandate: fixtureMandate() })).rejects.toThrow(message);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("parent_authorization_window");
+});
 it("does not quote another deadline when an owned receipt already exists", async () => {
-  mocks.query.maybeSingle.mockResolvedValueOnce({ data: { id: key, idempotency_key: key, request_id: id, action: receipt.action, base_version: 1, result_version: 2, created_at: receipt.recordedAt }, error: null });
+  mocks.query.maybeSingle.mockResolvedValueOnce({ data: oldReceipt, error: null });
   expect(await getSupportUpdateContext(id, key)).toEqual({ ownerId, receipt, expiresAt: null, issuedAt: null });
   expect(mocks.query.eq).toHaveBeenCalledWith("request_id", id); expect(mocks.query.eq).toHaveBeenCalledWith("idempotency_key", key);
   expect(mocks.rpc).not.toHaveBeenCalled();

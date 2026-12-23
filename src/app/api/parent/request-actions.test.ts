@@ -58,6 +58,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 describe("versioned parent actions", () => {
+  it("keeps prior grants readable and offers only reviewed, relevant choices for renewal", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    const current = fixtureRequest();
+    current.intake.needs = ["snap_problem"];
+    current.mandate.recipientIds = ["uesf-benefits"];
+    mocks.get.mockResolvedValueOnce(current);
+    const result = await GET(new Request(`https://app.example.test/api/parent/requests/${id}`), context);
+    expect(await result.json()).toMatchObject({ reviewedProgramIds: ["snap-pa"], request: { mandate: { recipientIds: ["uesf-benefits"] } } });
+  });
   it("saves one strict answer bundle without partial per-fact mutations", async () => {
     const body = { action: "answer_facts", ...bundle };
     const result = await POST(request(body), context);

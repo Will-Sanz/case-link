@@ -9,6 +9,7 @@ import { intakeSchema } from "@/lib/parent/domain";
 import { supportUpdateSchema } from "@/lib/parent/support-update";
 import { applySupportUpdate, getSupportUpdateContext, SupportUpdateRejectedError } from "@/lib/parent/support-update-data";
 import { getSupportProgress } from "@/lib/parent/progress-data";
+import { getReviewedProgramsForNeeds } from "@/lib/parent/programs";
 import {
   answerParentFact,
   answerParentFacts,
@@ -54,7 +55,8 @@ export async function GET(incoming: Request, { params }: Context) {
           ok: true,
           request,
           ...(key ? { update: await getSupportUpdateContext(id, key) }
-            : { progress: await getSupportProgress(request.id) }),
+            : { progress: await getSupportProgress(request.id),
+                reviewedProgramIds: getReviewedProgramsForNeeds(request.intake.needs, new Date()).map(p => p.id) }),
         })
       : parentJson(
           { ok: false, error: "This support request is unavailable." },
