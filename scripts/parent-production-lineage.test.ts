@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { AssertionError } from "node:assert";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { fixtureFormTime } from "../src/lib/parent/form-test-clock";
 import { createParentSqlFixture } from "./parent-sql-fixture";
 import { lineageHash, executeLineageSql, installObservedProductionSchema, assertObservedProductionSchema, loadProductionLineage, validateProductionLineage, applyPendingProductionSources } from "./parent-production-lineage";
-import { rehearseParentProductionUpgrade, assertNativeLineageVault } from "./parent-production-lineage-cases";
+import { rehearseParentProductionUpgrade, assertNativeLineageVault, stageLineageFormWindow } from "./parent-production-lineage-cases";
 import { assertNativeLineageTarget, runNativeParentProductionLineage, schoolInventory, fingerprint, withNativeLineageRoleAccess, nativeLineageAssertionLocation } from "./test-parent-production-lineage";
 
 const modulePath=process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
@@ -47,6 +51,27 @@ it.skipIf(!modulePath)("refuses an observed schema missing the one-enabled-contr
   try{await fixture.admin.query('drop index parent_private.parent_one_snap_controlled_test');await expect(assertObservedProductionSchema(fixture.admin)).rejects.toThrow();}
   finally{await fixture.admin.query('rollback');}
 });
+it("refuses to stage native windows outside the disposable lineage database", async () => {
+  const query = vi.fn(async () => ({rows:[{owned:false}]}));
+  await expect(stageLineageFormWindow({query})).rejects.toThrow(/disposable lineage/);
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+it.skipIf(!modulePath)("stages only the fixture clock and restores the exact observed schema before migration", async () => {
+  const { admin } = fixture;
+  const db = { query: (sql:string) => sql.startsWith("select current_database()") ?
+    Promise.resolve({rows:[{owned:true}]}) : admin.query(sql) };
+  const original = async () => (await admin.query("select pg_get_functiondef('parent_private.snap_details_collection_enabled()'::regprocedure) as definition")).rows[0].definition as string;
+  const before = await original();
+  const restore = await stageLineageFormWindow(db);
+  const staged = await original();
+  expect(staged.replace(/'\d{4}-\d{2}-\d{2}T/g, "'T")).toEqual(before.replace(/'\d{4}-\d{2}-\d{2}T/g, "'T"));
+  expect(Date.parse(staged.match(/'(\d{4}-\d{2}-\d{2}T05:00:00Z)'/)![1])).toBeGreaterThan(Date.now());
+  await restore();
+  expect(await original()).toBe(before);
+  await assertObservedProductionSchema(admin);
+});
+
 it.skipIf(!modulePath)("upgrades all38 pending files from the observed parent lineage",async({ onTestFinished })=>{
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(fixtureFormTime) });
   onTestFinished(() => { vi.useRealTimers(); });
@@ -123,4 +148,34 @@ it.skipIf(!modulePath).each(["success","failed work","missing ADMIN"])("restores
     expect(work).toHaveBeenCalledTimes(mode==="missing ADMIN"?0:1);expect(await memberships()).toEqual(before);expect(await roles()).toEqual(attributes);
     for(const role of ["parent_worker","parent_snap_finalizer"])await expect(db.query(`set role ${role}`)).rejects.toMatchObject({code:"42501"});
   }finally{await db.close();}
+});
+
+it("keeps the SNAP archive's English and Spanish windows aligned without changing source files", () => {
+  const directory = mkdtempSync(join(tmpdir(), "caselink-native-forms-"));
+  try {
+    for (const path of ["data/verified-forms", "supabase/migrations", "src/lib/parent/peco-application-fields.ts", "src/lib/parent/water-application-fields.ts"]) {
+      cpSync(path, join(directory, path), { recursive: true });
+    }
+    const stage = () => execFileSync(process.execPath, ["scripts/stage-parent-native-form-fixtures.mjs", directory], {stdio:"pipe"});
+    stage();
+    for (const [language, start, migration] of [
+      ["", "2026-11-03", "20261104012940_parent_snap_application_details.sql"],
+      ["-es", "2026-11-18", "20261118121715_parent_snap_document_sources.sql"],
+    ]) {
+      const path = `data/verified-forms/snap-pa600fs${language}-2019.json`;
+      const original = JSON.parse(readFileSync(path, "utf8"));
+      const staged = JSON.parse(readFileSync(join(directory, path), "utf8"));
+      const sql = readFileSync(join(directory, "supabase/migrations", migration), "utf8");
+      expect(original).toMatchObject({sourceCheckedAt: start, verifiedUntil:"2026-12-03T05:00:00.000Z"});
+      expect(staged).toEqual({...original, sourceCheckedAt: staged.sourceCheckedAt, verifiedUntil: staged.verifiedUntil});
+      expect(Date.parse(staged.verifiedUntil) - Date.parse(staged.sourceCheckedAt)).toBe(Date.parse(original.verifiedUntil) - Date.parse(start));
+      expect(Date.parse(staged.sourceCheckedAt)).toBeLessThan(Date.now());
+      expect(Date.parse(staged.verifiedUntil)).toBeGreaterThan(Date.now());
+      expect(sql).toContain(staged.sourceCheckedAt+"T00:00:00Z");
+      expect(sql).toContain(staged.verifiedUntil.replace(".000Z","Z"));
+    }
+    expect(() => stage()).toThrow(/Archive must contain the original source/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
