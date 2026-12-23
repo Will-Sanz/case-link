@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "pg";
+import { startDisposableStack } from "./parent-local-stack.mjs";
 
 // A separate cluster preserves existing global roles while replaying their original CREATE ROLE migrations.
 const project = `caselink-upgrade-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
@@ -15,12 +16,14 @@ const database = `caselink_upgrade_${randomUUID().replaceAll("-", "")}`;
 const admin = new Client({ connectionString: address("postgres") });
 const client = new Client({ connectionString: address(database) });
 const freshInstall = new Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:54322/postgres" });
-function platform(args) {
-  try {
-    return execFileSync("npx", ["--yes", "supabase@2.111.0", ...args, "--workdir", platformDirectory],
+function runCli(args) {
+  return execFileSync("npx", ["--yes", "supabase@2.111.0", ...args, "--workdir", platformDirectory],
       { encoding: "utf8", timeout: 240_000, maxBuffer: 5_000_000, stdio: ["ignore", "pipe", "pipe"],
         env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, SUPABASE_TELEMETRY_DISABLED: "1" } });
-  } catch { throw new Error("The isolated upgrade platform command failed; local credentials are not logged."); }
+}
+function platform(args) {
+  try { return runCli(args); }
+  catch { throw new Error("The isolated upgrade platform command failed."); }
 }
 const docker = (args, input) => execFileSync("docker", ["exec", "-i", container, ...args], { input, maxBuffer: 30_000_000, stdio: ["pipe", "pipe", "pipe"] });
 const sql = input => docker(["psql", "-X", "-U", "supabase_admin", "-d", database, "-v", "ON_ERROR_STOP=1"], input);
@@ -122,7 +125,10 @@ try {
     .replace("[edge_runtime]\nenabled = true", "[edge_runtime]\nenabled = false");
   writeFileSync(join(platformDirectory, "supabase/config.toml"), config, { mode: 0o600 });
   platformStarted = true;
-  platform(["start"]);
+  await startDisposableStack(
+    () => runCli(["start"]),
+    () => platform(["stop", "--project-id", project, "--no-backup"]),
+  );
   const status = JSON.parse(platform(["status", "--output", "json"]));
   assert.equal(status.DB_URL, address("postgres"), "upgrade fixture uses only its separate local cluster");
   await freshInstall.connect();

@@ -25,6 +25,22 @@ export function safeLocalStackOutput(output) {
     .join("\n");
 }
 
+// Only for a new disposable test instance, before any fixture SQL runs.
+export async function startDisposableStack(start, cleanup, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  for (const firstTry of [true, false]) {
+    try {
+      start();
+      return;
+    } catch (error) {
+      if (!firstTry || !/error from registry: rate exceeded|toomanyrequests:|pull rate limit/i.test(String(error?.stderr))) {
+        throw new Error("Disposable stack startup failed.");
+      }
+      cleanup();
+      await wait(30_000);
+    }
+  }
+}
+
 function main() {
   const root = resolve(import.meta.dirname, "..");
   const runtime = resolve(root, "tmp/parent-runtime");
