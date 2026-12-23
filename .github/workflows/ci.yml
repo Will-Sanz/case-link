@@ -132,6 +132,15 @@ jobs:
           done
           node --import tsx tests/parent/ux-review.mjs
 
+      - name: Save only the signed-out synthetic public page screenshots for visual review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: caselink-public-screens
+          path: tmp/parent-verification/production-ux/public-*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Stop isolated Supabase
         if: always()
         run: npx --yes supabase@2.111.0 stop --no-backup
