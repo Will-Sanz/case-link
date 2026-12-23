@@ -11,6 +11,7 @@ export async function verifyPublicServices(browser, origin, capture) {
     const es = locale === "es";
     const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
     const errors = [];
+    let checkingProgram = false;
     try {
       await context.addCookies([{ name: "caselink-parent-ui-locale", value: locale, url: origin }]);
       await context.route("**/*", route => {
@@ -20,6 +21,9 @@ export async function verifyPublicServices(browser, origin, capture) {
           return route.abort();
         }
         if (!url.pathname.startsWith("/api/")) return route.continue();
+        if (checkingProgram && ["/api/parent/account", "/api/parent/capabilities", "/api/parent/authorization-window"].includes(url.pathname)) {
+          return route.fulfill({ status: 401, json: { ok: false, error: "Sign in required." } });
+        }
         if (url.pathname !== "/api/parent/food-sites") {
           errors.push(url.pathname);
           return route.abort();
@@ -77,6 +81,23 @@ export async function verifyPublicServices(browser, origin, capture) {
         assert.equal(await calendar.getAttribute("href"), "https://calendly.com/wcl-1/");
         assert.match(await calendar.getAttribute("rel"), /noreferrer/);
         await reminder("job-reminder", "PA CareerLink® West Philadelphia");
+        if (width === 390) {
+          checkingProgram = true;
+          for (const [need, destination] of [
+            ["snap_renewal", "https://www.compass.dhs.pa.gov/home/"],
+            ["wic_new", "https://www.pa.gov/services/health/request-a-pre-application-appointment-with-a-wic-specialist"],
+          ]) {
+            await page.goto(origin + "/get-support?need=groceries", { waitUntil: "networkidle" });
+            await main.locator(`a[href="/get-support?need=${need}"]`).click();
+            await main.locator('a[href^="/sign-in?next="]').waitFor();
+            const direct = main.locator('a[href^="https://"]');
+            assert.equal(await direct.getAttribute("href"), destination);
+            assert.match(await direct.getAttribute("rel"), /noreferrer/);
+            assert.equal(await main.locator("input, textarea, select, form").count(), 0);
+            await check(need);
+          }
+          checkingProgram = false;
+        }
         assert.deepEqual(errors, []);
         console.log("Public services, calendar files and network boundaries verified", locale, width);
       }

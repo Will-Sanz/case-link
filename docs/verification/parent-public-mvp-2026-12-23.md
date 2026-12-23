@@ -28,6 +28,12 @@ The optional `--live-model` mode additionally requires the existing synthetic mo
 
 `npm run parent:test:ux` checks the built local app with fictional records in Chromium. It covers English and Spanish at 320, 390, 768 and 1280 CSS pixels, public link destinations, no off-site requests, calendar downloads, recovery, reflow and automated accessibility. Keep the original school and private account suites alongside it.
 
+## What the service evaluation could not prove
+
+On December 23 the deterministic service exercise ran 60 synthetic cases over 240 turns with no live calls. Of 50 cases expecting a service outcome, 40 reached a simulated receipt of support. The 16 unmet critical checks span ten cases involving SNAP renewal or a first WIC appointment. These routes stop at preparation because no verified initial operation exists. That leaves outcome, lost-response and personal-step checks unresolved. The two additional revocation cases correctly stayed closed.
+
+Keep these cases in the denominator. The regression tests require the service to decline unsupported dispatch. Their success does not mean all outcome checks passed. The separate mobile check verifies access to COMPASS renewal and the Pennsylvania WIC appointment page without a CaseLink login or personal intake.
+
 ## Remaining proof
 
 The next smallest automation step is to replay a permitted test form against a designated provider test account with an agreed readback. Check scope before typing because fields can autosave. Pause for required authentication, verification, signatures or a new choice. Stop on page drift, withdrawal or an unknown result. Reconcile with a matching receipt before any retry. Keep the live COMPASS worker at the public boundary until this route is approved.
