@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ParentLocaleProvider } from "./parent-locale";
 import { ParentShell } from "./parent-shell";
 import { ParentLanding } from "./landing";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn() }) }));
 afterEach(cleanup);
 
 it("keeps the original recognition and complete policy/contact access on the homepage", () => {
@@ -22,6 +23,7 @@ it("keeps the original recognition and complete policy/contact access on the hom
     2,
   );
   const footer = within(screen.getByRole("navigation", { name: "Footer" }));
+  expect(footer.getByRole("link", { name: "How it works" }).getAttribute("href")).toBe("/product");
   expect(
     footer.getByRole("link", { name: "Data policy" }).getAttribute("href"),
   ).toBe("/support/privacy#data-policy");
@@ -42,24 +44,20 @@ it("provides working food and urgent entry paths alongside the approved illustra
       <ParentLanding />
     </ParentShell>,
   );
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
-    "Food support for your family,",
-  );
-  expect(
-    screen
-      .getByRole("link", { name: /Find support for my family/ })
-      .getAttribute("href"),
-  ).toBe("/get-support");
-  expect(screen.queryByRole("link", { name: /Food & benefits/ })).toBeNull();
-  expect(screen.getByRole("link", { name: "Go to My support" }).getAttribute("href")).toBe("/my-support");
-  expect(screen.queryByRole("link", { name: /Help with utility bills/ })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "A few things you might be wondering" })).toBeNull();
-  expect(screen.queryByText(/Live assistance is preparing to launch/)).toBeNull();
-  expect(
-    screen
-      .getByRole("link", { name: /Need help today\? Find direct resources/ })
-      .getAttribute("href"),
-  ).toBe("/support/help#urgent");
+  const main = within(screen.getByRole("main"));
+  expect(main.getByRole("heading", { level: 1 }).textContent).toBe("What do you need help with?");
+  expect(main.getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["Food today", "/get-support?need=food-today"],
+    ["Help buying groceries", "/get-support?need=groceries"],
+    ["Utility bills", "/get-support?need=utilities"],
+    ["Job support", "/get-support?need=jobs"],
+  ]);
+  const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
+  expect(nav.getByRole("link", { name: "My support" }).getAttribute("href")).toBe("/my-support");
+  expect(nav.getByRole("link", { name: "Get support" }).getAttribute("href")).toBe("/get-support");
+  expect(nav.getByRole("link", { name: "Urgent help" }).getAttribute("href")).toBe("/support/help#urgent");
+  expect(nav.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
+  expect(screen.queryByRole("button", { name: "Ask CaseLink for assistance" })).toBeNull();
   expect(
     screen
       .getByRole("img", {
@@ -72,4 +70,19 @@ it("provides working food and urgent entry paths alongside the approved illustra
 it("omits the recognition banner from the regular parent shell", () => {
   render(<ParentShell><p>Support page</p></ParentShell>);
   expect(screen.queryByRole("link", { name: /Selected for OpenAI's inaugural/ })).toBeNull();
+});
+
+it("changes the visible language without changing the destination of any service", () => {
+  render(<ParentLocaleProvider initialLocale="en"><ParentShell><ParentLanding /></ParentShell></ParentLocaleProvider>);
+  const main = within(screen.getByRole("main"));
+  const links = () => main.getAllByRole("link").map(link => link.getAttribute("href"));
+  const englishLinks = links();
+  fireEvent.click(screen.getByRole("button", { name: "Español" }));
+  expect(main.getByRole("heading").textContent).toBe("¿Con qué necesitas ayuda?");
+  expect(main.getAllByRole("link").map(link => link.textContent)).toEqual([
+    "Comida para hoy", "Ayuda para comprar comida", "Luz, gas y agua", "Apoyo laboral",
+  ]);
+  expect(links()).toEqual(englishLinks);
+  fireEvent.click(screen.getByRole("button", { name: "English" }));
+  expect(main.getByRole("heading").textContent).toBe("What do you need help with?");
 });

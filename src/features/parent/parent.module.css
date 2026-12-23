@@ -1,10 +1,5 @@
-/* THESIS: One family service in the original CaseLink identity.
-   OWN-WORLD: Shared lavender/navy/violet tokens, Newsreader display, Geist controls, original gouache art.
-   STORY: Recognize a trusted service, choose food or utilities, start with clear permission.
-   FIRST VIEWPORT: Editorial heading and action above a wide family panorama, overlapping two-entry sheet.
-   FORM: User-pinned original brand and explicitly approved imagegen Option 2, Family Panorama.
-   FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md */
 .shell {
+  --entry-width: min(1152px, 88%);
   min-height: 100vh;
   background: var(--color-paper);
   color: var(--color-ink);
@@ -78,7 +73,7 @@
 .skip {
   position: fixed;
   top: 0;
-  transform: translateY(-100%);
+  transform: translateY(calc(-100% - 4px));
   left: 1rem;
   z-index: 100;
   background: var(--color-ink);
@@ -94,15 +89,30 @@
   border-bottom: 1px solid var(--color-rule);
 }
 .headerInner {
-  max-width: none;
+  width: var(--entry-width);
   margin: auto;
-  min-height: 56px;
+  min-height: 72px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.5rem 2.5rem;
+  padding: 0.5rem 0;
+}
+.language {
+  margin-left: auto;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--color-ink);
+  min-height: 44px;
+  border: 0;
+  padding: 0.25rem;
+}
+.language:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .brand {
   display: inline-flex;
@@ -122,8 +132,11 @@
   gap: 1.8rem;
 }
 .navLink {
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
+  color: var(--color-ink);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
 }
@@ -137,36 +150,40 @@
 .main {
   flex: 1;
 }
+.main[data-home] {
+  background: #fffaf0;
+}
 .footer {
   border-top: 1px solid var(--color-rule);
-  padding: 2rem 2.5rem;
+  padding: 2rem 0;
   background: var(--color-surface);
 }
 .footerInner {
-  max-width: none;
+  width: var(--entry-width);
   margin: auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1.5rem;
   flex-wrap: wrap;
-  font-size: 0.8rem;
+  font-size: 1rem;
   color: var(--color-ink-muted);
 }
 .footerBrand p {
   margin-top: 0.8rem;
   max-width: 32ch;
 }
-.footerBrand p + p {
-  margin-top: 0.25rem;
-}
 .footerLinks {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.8rem 2.5rem;
+  align-items: center;
+  gap: 0.25rem 2.5rem;
   padding-top: 0.5rem;
 }
 .footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: inherit;
   text-underline-offset: 4px;
 }
@@ -634,66 +651,6 @@
 .resourceResults {
   margin-top: 1rem;
 }
-.heroBand {
-  background: var(--color-paper-hero);
-}
-.hero {
-  max-width: none;
-  margin: auto;
-  padding: 2.5rem 2.5rem 2rem;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 3rem;
-  align-items: center;
-}
-.heroText {
-  min-width: 0;
-}
-.hero h1 {
-  font-size: clamp(3rem, 4.5vw, 4.5rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  max-width: 24ch;
-}
-.heroCopy {
-  margin-top: 1rem;
-  font-size: 1.125rem;
-  color: var(--color-ink-strong);
-}
-.heroActions {
-  display: grid;
-  gap: 0.8rem;
-  text-align: center;
-}
-.heroLinks {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 1rem;
-}
-.heroLinks a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-accent);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-underline-offset: 4px;
-}
-.heroVisual {
-  width: 100%;
-  max-width: 1600px;
-  height: clamp(280px, 26vw, 400px);
-  margin: auto;
-  overflow: hidden;
-}
-.heroImage {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 25%;
-  mix-blend-mode: multiply;
-}
 .serviceOptions {
   padding-block: 0;
 }
@@ -745,11 +702,16 @@
   }
 }
 .navAccount {
-  color: var(--color-ink);
+  color: white;
+  background: var(--color-ink);
   text-decoration: none;
-  font-size: 0.9rem;
-  padding: 0.5rem 0 0.5rem 1.75rem;
-  border-left: 1px solid var(--color-rule);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.625rem 1.15rem;
+  border-radius: 999px;
+}
+.navAccount:hover {
+  background: var(--color-accent);
 }
 .urgent {
   display: grid;
@@ -782,58 +744,6 @@
   font-size: 0.875rem;
   font-weight: 650;
   text-underline-offset: 4px;
-}
-.explainSection {
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-rule);
-  padding: 4.5rem 2.5rem;
-}
-.explainInner {
-  max-width: none;
-  margin: auto;
-  display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
-  gap: 5rem;
-}
-.explainInner h2 {
-  max-width: 15ch;
-}
-.explainInner .lead {
-  margin-top: 1.25rem;
-  font-size: 1rem;
-}
-.steps {
-  list-style: none;
-  padding: 0;
-  counter-reset: step;
-}
-.steps li {
-  display: grid;
-  grid-template-columns: 32px 1fr;
-  gap: 1rem;
-  padding: 0 0 1.7rem;
-  counter-increment: step;
-}
-.steps li:before {
-  content: counter(step);
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-weight: 650;
-  display: grid;
-  place-items: center;
-  font-size: 0.8rem;
-}
-.steps h3 {
-  margin-top: 0.15rem;
-}
-.steps p {
-  margin-top: 0.45rem;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-  max-width: 47ch;
 }
 .trustLine {
   display: flex;
@@ -1487,25 +1397,56 @@
     scroll-behavior: auto !important;
   }
 }
-@media (max-width: 900px) {
-  .hero {
-    gap: 1.75rem;
-    grid-template-columns: minmax(0, 1fr) 290px;
+@media (max-width: 1100px) {
+  .shell {
+    --entry-width: 91%;
   }
-  .hero h1 {
-    font-size: 3.2rem;
+  .headerInner {
+    min-height: 56px;
+    gap: 0.5rem;
   }
   .navigation {
-    gap: 1rem;
+    display: none;
   }
+  .mobileNav {
+    display: block;
+    position: relative;
+  }
+  .mobileNav summary {
+    cursor: pointer;
+    color: var(--color-ink);
+    font-size: 1rem;
+    font-weight: 650;
+    padding: 0.625rem 0;
+  }
+  .mobileNav nav {
+    position: absolute;
+    right: 0;
+    top: 3rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    padding: 0.5rem 1rem;
+    border-radius: 12px;
+    z-index: 20;
+    display: grid;
+    width: min(80vw, 16rem);
+    box-shadow: 0 10px 30px oklch(24% 0.05 275 / 0.08);
+  }
+}
+@media (max-width: 365px) {
+  .headerInner .brand > span {
+    gap: 0.25rem;
+  }
+  .headerInner .brand > span > span:last-child {
+    font-size: 1.4rem;
+  }
+}
+@media (max-width: 900px) {
   .detailGrid {
     grid-template-columns: 1fr;
   }
   .detailAside {
     grid-template-columns: 1fr 1fr;
-  }
-  .explainInner {
-    gap: 2.5rem;
   }
   .authGrid {
     gap: 2.5rem;
@@ -1534,38 +1475,6 @@
     flex-wrap: wrap;
     padding-inline: 0.35rem;
   }
-  .headerInner {
-    min-height: 56px;
-    padding: 0.5rem 1.25rem;
-  }
-  .navigation {
-    display: none;
-  }
-  .mobileNav {
-    display: block;
-    position: relative;
-  }
-  .mobileNav summary {
-    cursor: pointer;
-    color: var(--color-accent);
-    font-size: 0.875rem;
-    font-weight: 650;
-    padding: 0.5rem;
-  }
-  .mobileNav nav {
-    position: absolute;
-    right: 0;
-    top: 3rem;
-    background: var(--color-surface);
-    border: 1px solid var(--color-rule);
-    padding: 1rem;
-    border-radius: 12px;
-    z-index: 20;
-    display: grid;
-    gap: 1rem;
-    width: 185px;
-    box-shadow: 0 10px 30px oklch(24% 0.05 275 / 0.08);
-  }
   .container {
     padding: 1.75rem 1.25rem 3rem;
   }
@@ -1573,31 +1482,6 @@
     align-items: flex-start;
     flex-direction: column;
     margin-bottom: 1.8rem;
-  }
-  .hero {
-    grid-template-columns: 1fr;
-    padding: 2.25rem 1.25rem 1.25rem;
-    gap: 1.3rem;
-  }
-  .hero h1 {
-    font-size: clamp(2.65rem, 10vw, 3.25rem);
-    max-width: 18ch;
-  }
-  .heroCopy {
-    font-size: 1rem;
-    margin-top: 1rem;
-  }
-  .heroActions {
-    justify-items: start;
-    text-align: left;
-    padding: 0;
-    gap: 0.65rem;
-  }
-  .heroLinks {
-    justify-content: flex-start;
-  }
-  .heroVisual {
-    height: clamp(180px, 56vw, 250px);
   }
 
   .urgent {
@@ -1607,22 +1491,12 @@
   .urgentLinks {
     gap: 1rem;
   }
-  .explainSection {
-    padding: 3rem 1.25rem;
-  }
-  .explainInner {
-    grid-template-columns: 1fr;
-    gap: 2rem;
-  }
-  .explainInner h2 {
-    max-width: 20ch;
-  }
   .footer {
-    padding: 1.5rem 1.25rem;
+    padding: 1.5rem 0;
   }
   .footerLinks {
-    grid-template-columns: 1fr;
-    gap: 1rem;
+    width: 100%;
+    column-gap: 1rem;
   }
   .authGrid {
     grid-template-columns: 1fr;

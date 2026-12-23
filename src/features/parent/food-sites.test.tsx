@@ -33,6 +33,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("connected City food listings", () => {
+  it("shows the public search result, hours and contact in place, then clears stale results on edit", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(result));
+    vi.stubGlobal("fetch", fetch);
+    const { container } = render(<FoodSites focused />);
+    const zip = screen.getByLabelText("Philadelphia ZIP code");
+    const submit = screen.getByRole("button", { name: "Find food locations" });
+    fireEvent.change(zip, { target: { value: "10001" } });
+    fireEvent.click(submit);
+    expect(screen.getByRole("alert").textContent).toContain("191");
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(zip, { target: { value: "19104" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("City-listed location")).toBeTruthy();
+    expect(fetch.mock.calls[0][0]).toBe("/api/parent/food-sites?zip=19104");
+    expect(screen.getByText(/Call first/)).toBeTruthy();
+    expect(screen.getByText("Confirm who this site serves.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /215-555-0123/ }).getAttribute("href")).toBe("tel:2155550123");
+    expect(screen.getByText(/not a reservation/)).toBeTruthy();
+    expect(container.querySelector("details, a[href^='http']")).toBeNull();
+    fireEvent.change(zip, { target: { value: "19103" } });
+    expect(screen.queryByText("City-listed location")).toBeNull();
+  });
   it("keeps the reviewed fridge distinct from a reservation, stock or delivery-only listing", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch); render(<FoodSites />);
     fireEvent.click(screen.getByText("More food and WIC resources"));

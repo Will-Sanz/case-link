@@ -53,7 +53,7 @@ async function main() {
       (await context.request.get(`${origin}/api/parent/account`)).ok(),
       "The disposable existing identity signs in with its original password.",
     );
-    stage = "actual original partners and public City food directory";
+    stage = "original program listings and public City food directory";
     const partners = await context.request.get(`${origin}/api/parent/partners`);
     const directory = await partners.json();
     check(
@@ -61,10 +61,10 @@ async function main() {
         directory.partners.length === 4 &&
         directory.partners.every(
           (p: { relationship: string; execution: string }) =>
-            p.relationship === "existing_partner" &&
+            p.relationship === "directory" &&
             p.execution === "not_connected",
         ),
-      "Four original partner resources load with honest connection status.",
+      "Four original directory resources load with honest connection status.",
     );
     const food = await context.request.get(
       `${origin}/api/parent/food-sites?zip=19104`,
