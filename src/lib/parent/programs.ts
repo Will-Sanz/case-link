@@ -163,6 +163,12 @@ export const publicInformationReview = {
     "uesf-utilities", "peco-cap", "pgw-crp", "pwd-tap"],
 };
 
+export function publicResourceIsCurrent(now: Date, review = publicInformationReview.date): boolean {
+  const checkedAt = Date.parse(review + "T00:00:00Z");
+  const age = now.getTime() - checkedAt;
+  return age >= 0 && age <= 30 * 86400000 && new Date(checkedAt).toISOString().slice(0, 10) === review;
+}
+
 export function programReviewDate(program: SupportProgram, now: Date): string {
   const review = publicInformationReview;
   // Only the exact catalog entry receives this review. Dated replays use the
@@ -181,13 +187,13 @@ export function programRoutingIssue(
   // Missing routing evidence permits preparation, never confirms coverage for execution.
   if (zip !== undefined && !/^191\d{2}$/.test(zip))
     return "CaseLink currently coordinates support in Philadelphia. Use local official help while we expand coverage.";
-  const review = programReviewDate(program, now);
-  const checkedAt = Date.parse(review + "T00:00:00Z");
-  const age = now.getTime() - checkedAt;
-  if (!Number.isFinite(age) || age < 0 || age > 30 * 86400000 ||
-      new Date(checkedAt).toISOString().slice(0, 10) !== review)
+  if (!publicResourceIsCurrent(now, programReviewDate(program, now)))
     return "This program's information needs a current source review before CaseLink can recommend the route.";
   return null;
+}
+/** Current public evidence for a new mandate. Execution requires its own authority. */
+export function getReviewedProgramsForNeeds(needs: readonly SupportNeed[], now: Date) {
+  return getProgramsForNeeds(needs).filter((program) => !programRoutingIssue(program, undefined, now));
 }
 export const URGENT_HELP = [
   {

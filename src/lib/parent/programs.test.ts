@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  publicResourceIsCurrent,
   getProgram,
   getProgramsForNeeds,
   programRoutingIssue,
@@ -62,6 +63,13 @@ describe("source review before current service-area facts are available", () => 
 
 describe("dated public information reviews", () => {
   const reviewed = new Date("2026-12-23T15:00:00Z");
+  it("limits public service details to their own verified month", () => {
+    expect(publicResourceIsCurrent(new Date("2026-12-22T23:59:59Z"))).toBe(false);
+    expect(publicResourceIsCurrent(reviewed)).toBe(true);
+    expect(publicResourceIsCurrent(new Date("2027-01-22T00:00:00.001Z"))).toBe(false);
+    expect(publicResourceIsCurrent(new Date(NaN))).toBe(false);
+  });
+
   it.each(["philly-food", SHARE_FOOD_ACCESS_PROGRAM, "snap-pa", "wic-pa",
     "uesf-utilities", "peco-cap", "pgw-crp", "pwd-tap"])("constrains %s to its reviewed source and window", id => {
     const program = getProgram(id)!;

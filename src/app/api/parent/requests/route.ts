@@ -17,7 +17,7 @@ import {
   requireSameOrigin,
 } from "@/lib/parent/http";
 import { validateMandate } from "@/lib/parent/policy";
-import { getProgramsForNeeds } from "@/lib/parent/programs";
+import { getReviewedProgramsForNeeds } from "@/lib/parent/programs";
 import { getParentAuthorizationWindow } from "@/lib/parent/authorization-window";
 import {
   getSupportProgress,
@@ -88,7 +88,8 @@ export async function POST(request: Request) {
       !authorization.waterApplication?.collectionEnabled)
       throw new Error("This request is unavailable, or its permission has changed.");
     const value = startSchema.parse(input);
-    if (validateMandate(value.mandate, new Date(authorization.issuedAt)))
+    const issuedAt = new Date(authorization.issuedAt);
+    if (validateMandate(value.mandate, issuedAt))
       return parentJson(
         {
           ok: false,
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
         },
         400,
       );
-    const relevant = getProgramsForNeeds(value.intake.needs).map((p) => p.id);
+    const relevant = getReviewedProgramsForNeeds(value.intake.needs, issuedAt).map((p) => p.id);
     if (value.mandate.recipientIds.some((id) => !relevant.includes(id)))
       return parentJson(
         {
