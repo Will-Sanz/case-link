@@ -47,6 +47,7 @@ export async function verifyPublicServices(browser, origin, capture) {
         };
         for (const id of ["groceries", "utilities", "jobs", "food-today"]) {
           await page.goto(origin, { waitUntil: "networkidle" });
+          if (id === "groceries") await check("home");
           const entry = main.locator(`a[href="/get-support?need=${id}"]`);
           const label = await entry.innerText();
           await entry.click();
@@ -77,6 +78,7 @@ export async function verifyPublicServices(browser, origin, capture) {
         assert.match(await calendar.getAttribute("rel"), /noreferrer/);
         await reminder("job-reminder", "PA CareerLink® West Philadelphia");
         assert.deepEqual(errors, []);
+        console.log("Public services, calendar files and network boundaries verified", locale, width);
       }
     } finally {
       await context.close();

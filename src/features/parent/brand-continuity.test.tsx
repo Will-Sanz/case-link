@@ -54,7 +54,7 @@ it("provides working food and urgent entry paths alongside the approved illustra
   ]);
   const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
   expect(nav.getByRole("link", { name: "My support" }).getAttribute("href")).toBe("/my-support");
-  expect(nav.getByRole("link", { name: "Get support" }).getAttribute("href")).toBe("/get-support");
+  expect(nav.getByRole("link", { name: "Get support" }).getAttribute("href")).toBe("/");
   expect(nav.getByRole("link", { name: "Urgent help" }).getAttribute("href")).toBe("/support/help#urgent");
   expect(nav.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
   expect(screen.queryByRole("button", { name: "Ask CaseLink for assistance" })).toBeNull();

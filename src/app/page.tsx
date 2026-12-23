@@ -6,7 +6,7 @@ import { ParentShell } from "@/features/parent/parent-shell";
 import { ParentLanding } from "@/features/parent/landing";
 import { getParentSession } from "@/lib/parent/auth";
 import { isParentConfigured } from "@/lib/parent/config";
-export const metadata: Metadata = { title: { absolute: "CaseLink · Food support for your family" }, description: "One place to start for food, SNAP and WIC support in Philadelphia. You stay in control of your information." };
+export const metadata: Metadata = { title: { absolute: "CaseLink · Support for your family" }, description: "Find food, benefits, utility and job support in Philadelphia. You stay in control of your information." };
 export const dynamic = "force-dynamic";
 export default async function Home() {
   if (process.env.CASELINK_PRODUCT === "school") {

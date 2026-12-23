@@ -8,7 +8,7 @@ import { safeReturnPath } from "@/features/parent/api";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it("preserves the existing account recovery origin and closed email-code mode for inline sign-in", async () => {
   vi.stubEnv("CASELINK_PARENT_ACCOUNT_MODE", "existing");
   vi.stubEnv("CASELINK_PARENT_RECOVERY_SITE_URL", "https://original.example.invalid");
@@ -40,6 +40,7 @@ it.each([
   ["utilities", "Luz, gas y agua", ["electricity", "gas", "water"]],
   ["jobs", "Apoyo laboral", []],
 ] as const)("opens %s without requesting private information or silently starting work", async (need, title, programs) => {
+  vi.setSystemTime(new Date("2027-01-11T16:00:00Z"));
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const page = await GetSupportPage({ searchParams: Promise.resolve({ need }) });

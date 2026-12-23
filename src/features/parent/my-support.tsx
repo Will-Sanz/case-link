@@ -67,7 +67,7 @@ export function MySupport() {
             <Refresh width={17} height={17} aria-hidden="true" />
             {t("Refresh status")}
           </button>
-          {requests.length > 0 && <Link className={styles.secondary} href="/get-support">
+          {requests.length > 0 && <Link className={styles.secondary} href="/">
             {t("Get more support")}{" "}
             <ArrowRight width={18} height={18} aria-hidden="true" />
           </Link>}
@@ -142,7 +142,7 @@ export function MySupport() {
           <p>
             {t("Request food or utility support, and we’ll keep your information and progress together in one place.")}
           </p>
-          <Link className={styles.button} href="/get-support">
+          <Link className={styles.button} href="/">
             {t("Find support for my family")}{" "}
             <ArrowRight width={18} height={18} aria-hidden="true" />
           </Link>

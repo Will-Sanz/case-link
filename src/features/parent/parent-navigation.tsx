@@ -7,7 +7,7 @@ import { useRef } from "react";
 import styles from "./parent.module.css";
 
 const primaryLinks = [
-  { href: "/get-support", label: "Get support" },
+  { href: "/", label: "Get support" },
   { href: "/my-support", label: "My support" },
 ];
 
@@ -21,6 +21,7 @@ export function ParentNavigation({ signedIn }: { signedIn: boolean }) {
     : [...primaryLinks, { href: "/support/help#urgent", label: "Urgent help" }];
   const active = (href: string) =>
     pathname === href.split("#")[0] ||
+    (href === "/" && pathname === "/get-support") ||
     (href === "/my-support" && /^\/support\/[a-f0-9-]{36}$/i.test(pathname));
   const accountPath = signedIn ? "/account" : "/sign-in";
   const closeMenu = () => menu.current?.removeAttribute("open");

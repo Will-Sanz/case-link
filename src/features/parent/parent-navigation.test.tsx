@@ -32,3 +32,11 @@ it("keeps the private family information entry out of signed-out navigation", ()
   render(<ParentNavigation signedIn={false}/>);
   expect(screen.queryByRole("link", { name: "Family information" })).toBeNull();
 });
+
+it.each([true, false])("returns to all four choices on desktop and mobile (signed in %s)", signedIn => {
+  render(<ParentNavigation signedIn={signedIn} />);
+  for (const name of ["Main navigation", "Mobile navigation"]) {
+    const nav = within(screen.getByRole("navigation", { name }));
+    expect(nav.getByRole("link", { name: "Get support" }).getAttribute("href")).toBe("/");
+  }
+});
