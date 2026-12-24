@@ -59,7 +59,7 @@ describe.skipIf(!modulePath)("owned public food access through the real leased s
       brokerOrigin: "http://127.0.0.1:3310", brokerSecret: "isolated-synthetic-broker-secret-32-characters", supabaseOrigin: "http://127.0.0.1:55321",
       fetcher: async input => {
         const url = new URL(String(input)); expect(url.origin).toBe("https://services.arcgis.com");
-        if (url.searchParams.get("where") === "objectid=122") {
+        if (url.searchParams.get("where")?.includes("UPPER(site_name)")) {
           publicCalls++; return Response.json({ features: [{ attributes: source }] });
         }
         expect(url.searchParams.get("where")).toBe("zip_code='19129' AND status='Active'"); directoryCalls++;

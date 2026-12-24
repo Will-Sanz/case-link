@@ -34,8 +34,8 @@ describe("real City food directory boundary", () => {
     const fetcher = vi.fn<typeof fetch>(async () => payload([current]));
     expect(await findShareFoodAccessObservation(fetcher)).toMatchObject({ recordId: 122, state });
     const url = new URL(String(fetcher.mock.calls[0][0]));
-    expect(url.searchParams.get("where")).toBe("objectid=122");
-    expect(url.searchParams.get("resultRecordCount")).toBe("1");
+    expect(url.searchParams.get("where")).toContain("UPPER(site_name)");
+    expect(url.searchParams.get("resultRecordCount")).toBe("50");
   });
   it.each([
     { address: "999 Other Avenue" }, { site_name: "Unrelated Food Operator" }, { category_type: "School Meal Site" },
@@ -44,10 +44,26 @@ describe("real City food directory boundary", () => {
     expect(await findShareFoodAccessObservation(async () => payload([{ ...shareSite, ...change }])))
       .toMatchObject({ recordId: 122, state: "identity_conflict" });
   });
+  it("requires one unambiguous identity when a City ID is reused", async () => {
+    const recycled = { ...shareSite, site_name: "New Life Community Center", address: "4726 N Broad St", zip_code: "19141" };
+    const current = { ...shareSite, objectid: 86, site_name: "Share Community Fridge" };
+    for (const rows of [[current, recycled], [recycled, current]]) {
+      expect(await findShareFoodAccessObservation(async () => payload(rows))).toMatchObject({
+        recordId: 86, name: current.site_name, address: current.address, zip: "19129", state: "listed_unconfirmed",
+      });
+    }
+    for (const rows of [[shareSite, current], [current, { ...current, status: "Closed" }],
+      [{ ...current, address: recycled.address }], [recycled]]) {
+      expect((await findShareFoodAccessObservation(async () => payload(rows))).state).toBe("identity_conflict");
+    }
+    expect((await findShareFoodAccessObservation(async () => Response.json({
+      features: [{ attributes: current }], exceededTransferLimit: true,
+    }))).state).toBe("identity_conflict");
+  });
   it("does not hide a moved record behind the old ZIP query filter", async () => {
     const fetcher = async (input: RequestInfo | URL) => {
       const where = new URL(String(input)).searchParams.get("where");
-      return payload(where === "objectid=122" ? [{ ...shareSite, zip_code: "19104" }] : []);
+      return payload(where?.includes("UPPER(site_name)") ? [{ ...shareSite, zip_code: "19104" }] : []);
     };
     expect(await findShareFoodAccessObservation(fetcher)).toMatchObject({ state: "identity_conflict" });
   });

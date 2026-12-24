@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "../src/lib/parent/test-fixtures";
 /** Actual local Auth, email, browser and Data API checks. One labeled lost ACK follows a real server write; no remote targets. */
 import { PARENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
@@ -469,7 +470,7 @@ async function main() {
         fetcher: async (input, init) => {
           const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
           check(url.origin === "https://services.arcgis.com" && url.pathname === "/fLeGjb7u4uXqeF9q/arcgis/rest/services/free_meal_sites/FeatureServer/0/query"
-            && url.searchParams.get("where") === "objectid=122" && (init?.method ?? "GET") === "GET",
+            && url.searchParams.get("where") === expectedShareQuery && (init?.method ?? "GET") === "GET",
           "The worker's only fetch is the fixed synthetic City122 public-record check; no broker, provider or model can be contacted.");
           cityChecks++;
           return Response.json({ features: [{ attributes: { objectid: 122, site_name: "Share Community Fridge", address: "2901 W Hunting Park Ave",

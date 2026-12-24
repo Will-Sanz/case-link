@@ -3,7 +3,7 @@ import type { SupportRequest } from "./domain";
 import type { FoodSiteResult } from "./food-sites-core";
 import { getProgram, programRoutingIssue } from "./programs";
 import { currentIntakeFields } from "./current-intake-fields";
-import { foodAccessReportSchema, hasPublicFoodAccessSubpath, SHARE_FOOD_ACCESS_PROGRAM, SHARE_FOOD_ACCESS_SOURCE, type FoodAccessReport } from "./food-access";
+import { foodAccessReportSchema, hasPublicFoodAccessSubpath, SHARE_FOOD_ACCESS_PROGRAM, SHARE_FOOD_ACCESS_SOURCE, shareName, shareAddress, type FoodAccessReport } from "./food-access";
 
 export const foodSiteDayLabels = { mon: "Monday", tues: "Tuesday", wed: "Wednesday", thurs: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" } as const;
 const days = ["mon", "tues", "wed", "thurs", "fri", "sat", "sun"] as const;
@@ -15,7 +15,8 @@ const siteSchema = z.object({
   hours: z.array(z.object({ day: z.enum(days), windows: z.array(z.string().min(1).max(1001)).max(2), notes: z.string().max(500).nullable() }).strict()).max(7)
     .refine(hours => new Set(hours.map(value => value.day)).size === hours.length),
   serviceAreaNotes: z.string().max(500).nullable(),
-}).strict().refine(site => site.id !== SHARE_FOOD_ACCESS_SOURCE.cityRecordId && compatibleCategory(site.category));
+}).strict().refine(site => site.id !== SHARE_FOOD_ACCESS_SOURCE.cityRecordId && !shareAddress(site.address)
+  && !shareName(site.name) && compatibleCategory(site.category));
 
 /** Public directory observations only; the selected access plan and immutable report keep their original bytes. */
 export const foodAccessAlternativesSchema = z.object({
@@ -55,8 +56,8 @@ export function reusableFoodAccessAlternatives(value: unknown, request: SupportR
 
 export function buildFoodAccessAlternatives(input: { request: SupportRequest; report: FoodAccessReport; zip: string; result: FoodSiteResult | null; now: Date }): FoodAccessAlternatives {
   const excluded = new Set(input.result?.sourceObservations?.map(value => value.id) ?? []);
-  const sites = (input.result?.sites ?? []).filter(site => site.id !== SHARE_FOOD_ACCESS_SOURCE.cityRecordId && site.zip === input.zip && !excluded.has(site.id)
-    && compatibleCategory(site.category) && siteSchema.safeParse(site).success);
+  const sites = (input.result?.sites ?? []).filter(site => site.zip === input.zip && !excluded.has(site.id)
+    && siteSchema.safeParse(site).success);
   return foodAccessAlternativesSchema.parse({
     version: 1, kind: "public_food_directory_observation", requestId: input.request.id, requestVersion: input.request.version,
     sourceReport: input.report, queriedZip: input.zip, sourceUrl: SHARE_FOOD_ACCESS_SOURCE.cityUrl,

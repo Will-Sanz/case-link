@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "./test-fixtures";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -116,7 +117,7 @@ describe.skipIf(!modulePath)("protected SNAP canonical operation binding SQL (sy
       fetcher: async input => {
         const url = new URL(String(input));
         if (!mixed || url.origin !== "https://services.arcgis.com") return forbidden();
-        expect(url.searchParams.get("where")).toBe("objectid=122");
+        expect(url.searchParams.get("where")).toBe(expectedShareQuery);
         return Response.json({ features: [{ attributes: { objectid: 122, site_name: "Share Community Fridge", address: "2901 W Hunting Park Ave", zip_code: "19129", status: "Active", category_type: "Food Site" } }] });
       }, coordinate: forbidden, protectedSnapSubmission: { execute: forbidden, reconcile: forbidden } });
     expect(result).toEqual({ state: "saved" });

@@ -66,7 +66,7 @@ describe.skipIf(!modulePath)("combined public food and one SNAP journey through 
         if (url.searchParams.get("where") === "zip_code='19129' AND status='Active'") return Response.json({ features: [{ attributes: {
           ...source, objectid: 148, site_name: "Original City alternate", address: "3507 Original City address", category_type: "Food Site",
         } }] });
-        expect(url.searchParams.get("where")).toBe("objectid=122"); publicCalls++;
+        expect(url.searchParams.get("where")).toContain("UPPER(site_name)"); publicCalls++;
         await options.beforePublicReply?.();
         return Response.json({ features: [{ attributes: options.cityConflict ? { ...source,category_type:"School Meal Site" } : source }] });
       } });

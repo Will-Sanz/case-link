@@ -8,6 +8,8 @@ export const SHARE_FOOD_ACCESS_SOURCE = {
   operatorUrl: "https://www.sharefoodprogram.org/community-fridges/",
   locationUrl: "https://www.sharefoodprogram.org/features/community-fridges-in-philadelphia/",
   cityUrl: "https://www.phila.gov/food/",
+  // Historical source reference in signed plans and report RPCs. The City
+  // reassigns row numbers, so this must never identify a live site by itself.
   cityRecordId: 122,
 } as const;
 export const SHARE_FOOD_ACCESS_SITE = {
@@ -55,11 +57,28 @@ const siteSchema = z.object({
   languageService: z.literal("not_verified"),
   physicalAccessibility: z.literal("not_verified"),
 }).strict();
-const cityObservationSchema = z.object({
-  recordId: z.literal(122),
+const normalize = (value: string) => value.toLowerCase().replace(/&/g, " and ").replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+export function shareName(name: string) {
+  return ["share community fridge", "share food program community fridge and pantry"].includes(normalize(name));
+}
+export function shareAddress(address: string) {
+  return /^2901 (?:w|west) hunting park (?:ave|avenue)(?: philadelphia(?: pa)?(?: 19129)?)?$/.test(normalize(address));
+}
+const legacyObservation = z.object({
+  recordId: z.literal(SHARE_FOOD_ACCESS_SOURCE.cityRecordId),
   checkedAt: timestamp,
   state: z.enum(["listed_unconfirmed", "not_returned", "unavailable", "closed", "delivery_only", "conflicting_hours", "identity_conflict"]),
 }).strict();
+const cityObservationSchema = z.union([
+  legacyObservation,
+  legacyObservation.extend({
+    recordId: z.int().positive(),
+    name: z.string().max(200).refine(shareName),
+    address: z.string().max(300).refine(shareAddress),
+    zip: z.literal(SHARE_FOOD_ACCESS_SITE.zip),
+  }),
+  z.object({ recordId: z.null(), checkedAt: timestamp, state: z.enum(["identity_conflict", "not_returned", "unavailable"]) }).strict(),
+]);
 export type FoodAccessCityObservation = z.infer<typeof cityObservationSchema>;
 
 function blockedReason(reviewCurrent: boolean, city: FoodAccessCityObservation | null) {

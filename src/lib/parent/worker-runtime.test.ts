@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "./test-fixtures";
 import { SNAP_ES_TEMPLATE_ID, SNAP_SPANISH_APPLICATION_SOURCE, snapFormPreview, snapFormSource } from "./snap-form-source";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1011,7 +1012,7 @@ describe("synthetic reference-only protected SNAP worker", () => {
     delete test.options.apiKey;test.options.continuationOnly=true;
     if(!senderAvailable)delete test.options.protectedSnapSubmission;
     test.fetcher.mockImplementation(async input=>{
-      const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe("objectid=122");
+      const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe(expectedShareQuery);
       return Response.json({ features:[{ attributes:{ objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:sourceConflict ? "School Meal Site" : "Food Site" } }] });
     });
     expect(await runOneParentJob(test.options)).toEqual({ state:"saved" });
@@ -1505,7 +1506,7 @@ describe("independent public food and SNAP work under one lease",()=>{
     test.state.leaseExpiresAt=new Date(now.getTime()+300000).toISOString();test.options.now=()=>now;
     test.state.claim.request.plan=buildSupportPlan(test.state.claim.request,now);
     test.state.claim.request.required_actions=[{ id:"snap-only-question",need:"snap_pending",reason:"personal_step",title:"Synthetic SNAP personal step",explanation:"Private SNAP canary",field:"statusReference" }];
-    test.fetcher.mockImplementation(async input=>{ const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe("objectid=122");
+    test.fetcher.mockImplementation(async input=>{ const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe(expectedShareQuery);
       return Response.json({ features:[{ attributes:{ objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:"Food Site" } }] }); });
     test.options.coordinate=vi.fn(async input=>{ await input.beforeCall?.();return { plan:buildSupportPlan(input.request,now),requiredActions:[],modelCalls:1,inputTokens:10,outputTokens:10 }; });
     return test;
