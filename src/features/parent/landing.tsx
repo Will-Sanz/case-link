@@ -48,13 +48,18 @@ export function ParentLanding() {
         </div>
       </div>
       <div className={`${home.wrap} ${home.tasks}`}>
-        {services.map(({ id, title, kind }) => (
-          <Link className={home.task} data-kind={kind} key={id} href={`/get-support?need=${id}`} prefetch={false}>
+        {services.map(({ id, title, kind }) => {
+          const label = <>
             <Drawing kind={kind} />
             <span>{t(title)}</span>
             <ArrowRight width={25} height={25} aria-hidden="true" />
-          </Link>
-        ))}
+          </>;
+          const href = `/get-support?need=${id}`;
+          // A full document navigation applies the job page's frame policy.
+          return kind === "job"
+            ? <a className={home.task} data-kind={kind} key={id} href={href}>{label}</a>
+            : <Link className={home.task} data-kind={kind} key={id} href={href} prefetch={false}>{label}</Link>;
+        })}
       </div>
     </div>
   );

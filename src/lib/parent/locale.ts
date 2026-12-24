@@ -46,7 +46,6 @@ const spanish = {
   "Help with my electric bill": "Ayuda con mi factura de luz",
   "Help with my gas bill": "Ayuda con mi factura de gas",
   "Help with my water bill": "Ayuda con mi factura de agua",
-  "Call for help finding jobs, writing a résumé or practicing for an interview. CaseLink can’t book an appointment yet.": "Llame para recibir ayuda para buscar trabajo, preparar su currículum o practicar para una entrevista. CaseLink aún no puede programar citas.",
   "Get help without an account": "Obtener ayuda sin una cuenta",
   "Enter a Philadelphia ZIP code beginning with 191.": "Ingrese un código postal de Filadelfia que empiece con 191.",
   "City listings for {zip}, checked {date}.": "Lista de la ciudad para {zip}, consultada el {date}.",

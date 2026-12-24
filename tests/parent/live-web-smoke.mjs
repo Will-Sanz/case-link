@@ -52,7 +52,7 @@ try {
       await main.getByRole('heading', { name: label, level: 1, exact: true }).waitFor();
       assert.equal(await main.locator('details, a[href^="http"], input[type="password"]').count(), 0);
       if (id === 'jobs') {
-        await main.getByText(/can’t book an appointment yet/).waitFor();
+        await main.getByText(/Choose a goal to see local centers/).waitFor();
         await main.locator('a[href="tel:+18337505627"]').waitFor();
       } else {
         await main.locator('a[href="/support/help#urgent"]').waitFor();

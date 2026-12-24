@@ -83,3 +83,32 @@
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
 }
+
+.notice, .separate {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.separate {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  min-height: 44px;
+  text-underline-offset: 0.2em;
+}
+.calendar {
+  width: 100%;
+  height: min(80dvh, 52rem);
+  min-height: 24rem;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+  background: white;
+}
+@media (max-width: 26rem) {
+  .calendar {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    border-inline: 0;
+    border-radius: 0;
+  }
+}

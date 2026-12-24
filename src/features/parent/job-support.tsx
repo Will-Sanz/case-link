@@ -53,8 +53,35 @@ function observeDate(check: () => void) {
 
 const inReviewWindow = () => publicResourceIsCurrent(new Date(), "2026-12-23");
 
+function CenterCalendar({ center }: { center: (typeof centers)[number] }) {
+  const { locale } = useParentLocale();
+  const es = locale === "es";
+  const [open, setOpen] = useState(false);
+  const url = "https://calendly.com/" + center.calendar + "/";
+  return (
+    <>
+      <p id="calendar-privacy" className={styles.notice}>
+        {es ? "Al abrir el calendario, Calendly recibirá datos de su navegador y podrá usar cookies. CaseLink no envía sus respuestas."
+          : "Opening the calendar shares browser information with Calendly, which may use cookies. CaseLink doesn’t send your answers."}
+      </p>
+      <button type="button" className={styles.primary} aria-expanded={open} aria-describedby="calendar-privacy"
+        onClick={() => setOpen(value => !value)}>
+        {open ? (es ? "Cerrar el calendario" : "Close calendar") : (es ? "Ver horarios aquí" : "Check times here")}
+      </button>
+      {open && (
+        <iframe className={styles.calendar} src={url} referrerPolicy="no-referrer"
+          title={(es ? "Citas en " : "Appointments at ") + "PA CareerLink " + center[locale]}
+          sandbox="allow-forms allow-same-origin allow-scripts" />
+      )}
+      <a className={styles.separate} href={url} target="_blank" rel="noopener noreferrer">
+        {es ? "Abrir Calendly en otra pestaña" : "Open Calendly in a new tab"} <ArrowUpRight aria-hidden="true" />
+      </a>
+    </>
+  );
+}
+
 export function JobSupport() {
-  const { locale, t } = useParentLocale();
+  const { locale } = useParentLocale();
   const es = locale === "es";
   const [goal, setGoal] = useState<(typeof goals)[number]>();
   const [site, setSite] = useState<(typeof centers)[number] | "workshops">();
@@ -113,14 +140,13 @@ export function JobSupport() {
         </>
       ) : (
         <>
-          {!goal && <p>{t("Call for help finding jobs, writing a résumé or practicing for an interview. CaseLink can’t book an appointment yet.")}</p>}
+          {!goal && <p>{es ? "Elija una opción para ver los centros y sus calendarios. También puede llamar para pedir ayuda."
+            : "Choose a goal to see local centers and their calendars, or call for help."}</p>}
           {center && (
             <>
               <p lang="en" role="status">{center.address}</p>
               <p>{es ? "Revise el tipo de cita antes de elegir la hora. Solo el centro puede confirmar, cambiar o cancelar la cita." : "Check the service before choosing a time. Only the center can confirm, change or cancel your appointment."}</p>
-              <a className={styles.primary} href={`https://calendly.com/${center.calendar}/`} target="_blank" rel="noopener noreferrer">
-                {es ? "Ver horarios en Calendly" : "Check times on Calendly"} <ArrowUpRight aria-hidden="true" />
-              </a>
+              <CenterCalendar key={center.calendar} center={center} />
             </>
           )}
           {site === "workshops" && (

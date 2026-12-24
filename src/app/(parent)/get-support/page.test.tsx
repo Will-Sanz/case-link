@@ -57,7 +57,7 @@ it.each([
   }
   if (need === "jobs") {
     expect(links).toEqual(["/", "tel:+18337505627"]);
-    expect(screen.getByText(/aún no puede programar citas/)).toBeTruthy();
+    expect(screen.getByText(/ver los centros y sus calendarios/)).toBeTruthy();
   } else {
     expect(links).toContain("/support/help#urgent");
   }
