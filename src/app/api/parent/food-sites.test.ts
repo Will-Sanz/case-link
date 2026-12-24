@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ find: vi.fn() }));
-vi.mock("@/lib/parent/food-sites", () => ({ findFoodSites: mocks.find }));
+vi.mock("@/lib/parent/food-sites", () => ({ publicFoodSites: mocks.find }));
 import { GET } from "./food-sites/route";
 
 beforeEach(() => vi.clearAllMocks());

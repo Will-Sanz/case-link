@@ -88,7 +88,8 @@ async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordI
   const response = await fetcher(url, {
     signal: AbortSignal.timeout(10000),
     redirect: "error",
-    next: { revalidate: FOOD_DIRECTORY_CACHE_SECONDS },
+    // Do not give old results a new checkedAt time during background revalidation.
+    cache: "no-store",
   });
   if (!response.ok) throw new Error("food_directory_unavailable");
   const data = z
