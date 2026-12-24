@@ -129,11 +129,11 @@ it("stops on model unavailability without attempts to retry or fall back to an a
   expect(exchange).toHaveBeenCalledOnce();
 });
 
-it("keeps the browser offline by default and bounds a separately approved model test to one request", async () => {
+it("requires explicit live mode and bounds the model test to one request", async () => {
   const { householdExchange } = await import("./run-parent-household-smoke");
   const send = vi.fn<typeof fetch>().mockResolvedValue({ ok: true, json: async () => response } as Response);
   const env = { CASELINK_PARENT_RUN_LIVE_SMOKE: "1", CASELINK_PARENT_LIVE_SMOKE_APPROVED_EXISTING_KEY: "1", OPENAI_API_KEY: "test" };
-  expect(householdExchange([], env, send)).toBeUndefined();
+  expect(() => householdExchange([], env, send)).toThrow();
   expect(() => householdExchange(["--live-model"], { OPENAI_API_KEY: "test" }, send)).toThrow();
   expect(() => householdExchange(["--live-model", "https://example.invalid"], env, send)).toThrow();
   expect(send).not.toHaveBeenCalled();

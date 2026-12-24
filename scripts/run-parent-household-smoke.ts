@@ -5,7 +5,6 @@ import { verifyHouseholdRehearsal } from "./parent-household-rehearsal";
 
 // The opt-in test costs at most one model request. The page itself stays offline.
 export function householdExchange(args: string[], env: Record<string, string | undefined>, send = fetch) {
-  if (!args.length) return undefined;
   if (args.length !== 1 || args[0] !== "--live-model") throw new Error("Unexpected rehearsal arguments.");
   const apiKey = parentLiveSmokeConfig(env);
   let used = false;

@@ -107,10 +107,10 @@ export async function verifyHouseholdRehearsal(browser: Browser, exchange?: Exch
     const current = async () => fixtureSnapSnapshot();
     assert.equal(page.url(), "about:blank");
     assert.ok(await householdFieldsObserved(page));
-    const action = await proposeHouseholdAction(await page.screenshot(), exchange ?? (async () => ({
-      model, service_tier: "default", status: "completed", usage: { input_tokens: 500, output_tokens: 25 },
-      output: [{ ...householdToolCall, call_id: "fixture_only" }],
-    })));
+    // CI can exercise the browser policy directly, without constructing a
+    // model reply. A live call must produce its own action or the test fails.
+    const blank = await page.screenshot();
+    const action = exchange ? await proposeHouseholdAction(blank, exchange) : householdToolCall;
     assert.equal(await fillHouseholdRehearsal(page, action, current), "prepared");
     assert.equal(await page.locator("#firstName").inputValue(), "Private Canary");
     assert.equal(await page.locator("#lastName").inputValue(), "Fixture");
@@ -126,8 +126,9 @@ export async function verifyHouseholdRehearsal(browser: Browser, exchange?: Exch
     }), "blocked");
     assert.equal(await page.locator("#lastName").inputValue(), "");
     assert.equal(attempts, 0);
-    console.log(exchange ? "Model proposal checked." : "Offline proposal fixture checked.",
+    console.log(exchange ? "Live model proposal checked." : "Browser policy checked without a model.",
       "Verified two fictional fields and stopped on withdrawal. No browser network requests.");
+    return blank;
   } finally {
     await context.close();
   }

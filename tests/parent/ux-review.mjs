@@ -105,7 +105,8 @@ async function capture(page, name, label, target) {
   });
 }
 try {
-  await (household.default ?? household).verifyHouseholdRehearsal(browser);
+  const blank = await (household.default ?? household).verifyHouseholdRehearsal(browser);
+  writeFileSync(directory + "/public-blank-household.png", blank, { mode: 0o600 });
   await verifyPublicServices(browser, origin, capture);
   for (const [name, width, height] of [
     ["laptop", 1440, 1000],
