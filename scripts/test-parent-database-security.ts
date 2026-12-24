@@ -445,12 +445,17 @@ async function main() {
         const started = performance.now();
         await parallel(async i => { requests.add(await start(owners[i])); });
         assert.equal(requests.size, owners.length);
+        const inserted = performance.now();
+        // Populate planner statistics before measuring the freshly seeded stack.
+        await admin.query("analyze public.parent_requests");
+        await admin.query("analyze public.parent_jobs");
         const queued = performance.now();
         await parallel(async () => {
           const job = await role("parent_worker", null, async db =>
             (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job);
           assert.ok(job && requests.has(job.request.id), "Unexpected or missing job");
-          assert.ok(!claimed.has(job.request.id), "Duplicate lease");
+          assert.ok(!claimed.has(job.request.id),
+            "Duplicate lease after " + claimed.size + " claims in " + Math.round(performance.now() - queued) + "ms");
           claimed.add(job.request.id);
         });
         const finished = performance.now();
@@ -458,7 +463,7 @@ async function main() {
         assert.equal((await admin.query(`select count(*)::int n from public.parent_jobs
           where state='leased' and attempts=1 and lease_until>now()`)).rows[0].n, owners.length);
         console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size,
-          startMs: Math.round(queued - started), claimMs: Math.round(finished - queued) }));
+          startMs: Math.round(inserted - started), claimMs: Math.round(finished - queued) }));
       } finally {
         await admin.query("delete from auth.users where id=any($1::uuid[])", [owners]);
         for (const owner of owners) sessions.delete(owner);

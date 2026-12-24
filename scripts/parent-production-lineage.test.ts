@@ -30,7 +30,7 @@ it.each(['history name','history omission','unknown remote version','source omis
 it.each(['postgresql://postgres:postgres@db.example.invalid:5432/postgres','postgresql://postgres:postgres@127.0.0.1:54322/postgres','postgresql://postgres:postgres@localhost:58422/postgres','postgresql://postgres:postgres@127.0.0.1:58422/other_database','postgresql://postgres:postgres@127.0.0.1:58422/postgres?sslmode=require'])("rejects a non-owned native target %s",url=>{expect(()=>assertNativeLineageTarget(url)).toThrow();});
 it("has a key-free native dry plan and does not accept a caller's database override",async()=>{
   expect(assertNativeLineageTarget('postgresql://postgres:postgres@127.0.0.1:58422/postgres')).toContain('127.0.0.1:58422');
-  expect(await runNativeParentProductionLineage(['--dry'])).toMatchObject({mode:'dry',pendingFiles:38,observedFunctions:25,observedColumns:82,modelCalls:0,providerCalls:0});
+  expect(await runNativeParentProductionLineage(['--dry'])).toMatchObject({mode:'dry',pendingFiles:39,observedFunctions:25,observedColumns:82,modelCalls:0,providerCalls:0});
   await expect(runNativeParentProductionLineage(['--synthetic-approval','--db-url','postgresql://remote.invalid/private-credential'])).rejects.toThrow('Only --dry or --synthetic-approval is supported; a database URL cannot be supplied.');
 });
 it("keeps school policies while excluding new parent policies from the school-only fingerprint",()=>{
@@ -72,7 +72,7 @@ it.skipIf(!modulePath)("stages only the fixture clock and restores the exact obs
   await assertObservedProductionSchema(admin);
 });
 
-it.skipIf(!modulePath)("upgrades all38 pending files from the observed parent lineage",async({ onTestFinished })=>{
+it.skipIf(!modulePath)("upgrades all pending files from the observed parent lineage",async({ onTestFinished })=>{
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(fixtureFormTime) });
   onTestFinished(() => { vi.useRealTimers(); });
   const db = {
