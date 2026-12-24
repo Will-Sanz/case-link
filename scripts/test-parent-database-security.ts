@@ -449,20 +449,28 @@ async function main() {
         // Populate planner statistics before measuring the freshly seeded stack.
         await admin.query("analyze public.parent_requests");
         await admin.query("analyze public.parent_jobs");
-        const queued = performance.now();
         const pollQueue = () => role("parent_worker", null, async db =>
           (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job);
-        let emptyPolls = 0;
+        // A job can be locked without its request. A second connection
+        // must skip it, then return to that job when its lock is released.
+        await admin.query("begin");
+        try {
+          const { id } = (await admin.query("select id from public.parent_jobs order by run_at limit 1 for update")).rows[0];
+          await role("parent_worker", null, async db => {
+            await db.query("savepoint skip_probe");
+            const other = (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job;
+            assert.ok(other && other.jobId !== id, "A locked job blocked the queue");
+            await db.query("rollback to skip_probe");
+          });
+        } finally {
+          await admin.query("rollback");
+        }
+        const queued = performance.now();
         await parallel(async () => {
-          // SKIP LOCKED or the post-lock eligibility recheck can return null
-          // after a competing transaction wins. Poll in a fresh transaction.
-          // Never retry a non-null claim, an unknown ID or a database error.
-          let job = await pollQueue();
-          for (let i = 0; job === null && i < 16; i++) {
-            emptyPolls++;
-            job = await pollQueue();
-          }
-          assert.ok(job && requests.has(job.request.id), "Unexpected job or queue stopped making progress");
+          // With no competing work outside these four consumers, every poll
+          // must succeed on its first attempt until all requests are claimed.
+          const job = await pollQueue();
+          assert.ok(job && requests.has(job.request.id), "Unexpected or missing job");
           assert.ok(!claimed.has(job.request.id),
             "Duplicate lease after " + claimed.size + " claims in " + Math.round(performance.now() - queued) + "ms");
           claimed.add(job.request.id);
@@ -472,7 +480,7 @@ async function main() {
         assert.equal((await admin.query(`select count(*)::int n from public.parent_jobs
           where state='leased' and attempts=1 and lease_until>now()`)).rows[0].n, owners.length);
         assert.equal(await pollQueue(), null, "A live lease was offered twice");
-        console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size, emptyPolls,
+        console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size,
           startMs: Math.round(inserted - started), claimMs: Math.round(finished - queued) }));
       } finally {
         await admin.query("delete from auth.users where id=any($1::uuid[])", [owners]);
