@@ -84,7 +84,18 @@ jobs:
 
       - name: Start isolated Supabase and apply migrations
         run: |
-          npx --yes supabase@2.111.0 start
+          # Image downloads can temporarily occupy the local DB port on a new runner.
+          # Retry only this bind error before the database has started.
+          log="$RUNNER_TEMP/supabase-start.log"
+          if ! npx --yes supabase@2.111.0 start >"$log" 2>&1; then
+            if ! grep -Fq "failed to bind host port 0.0.0.0:54322/tcp: address already in use" "$log"; then
+              node --input-type=module -e 'import { safeLocalStackOutput } from "./scripts/parent-local-stack.mjs"; import { readFileSync } from "node:fs"; console.error(safeLocalStackOutput(readFileSync(process.argv[1], "utf8")).slice(-2400))' "$log"
+              exit 1
+            fi
+            npx --yes supabase@2.111.0 stop --no-backup
+            sleep 65
+            npx --yes supabase@2.111.0 start >/dev/null
+          fi
           npx --yes supabase@2.111.0 db reset --local
 
       - name: Verify grants, RLS, transactions, and concurrent limits

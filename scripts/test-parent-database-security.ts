@@ -450,10 +450,19 @@ async function main() {
         await admin.query("analyze public.parent_requests");
         await admin.query("analyze public.parent_jobs");
         const queued = performance.now();
+        const pollQueue = () => role("parent_worker", null, async db =>
+          (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job);
+        let emptyPolls = 0;
         await parallel(async () => {
-          const job = await role("parent_worker", null, async db =>
-            (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job);
-          assert.ok(job && requests.has(job.request.id), "Unexpected or missing job");
+          // SKIP LOCKED or the post-lock eligibility recheck can return null
+          // after a competing transaction wins. Poll in a fresh transaction.
+          // Never retry a non-null claim, an unknown ID or a database error.
+          let job = await pollQueue();
+          for (let i = 0; job === null && i < 16; i++) {
+            emptyPolls++;
+            job = await pollQueue();
+          }
+          assert.ok(job && requests.has(job.request.id), "Unexpected job or queue stopped making progress");
           assert.ok(!claimed.has(job.request.id),
             "Duplicate lease after " + claimed.size + " claims in " + Math.round(performance.now() - queued) + "ms");
           claimed.add(job.request.id);
@@ -462,7 +471,8 @@ async function main() {
         assert.equal(claimed.size, requests.size);
         assert.equal((await admin.query(`select count(*)::int n from public.parent_jobs
           where state='leased' and attempts=1 and lease_until>now()`)).rows[0].n, owners.length);
-        console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size,
+        assert.equal(await pollQueue(), null, "A live lease was offered twice");
+        console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size, emptyPolls,
           startMs: Math.round(inserted - started), claimMs: Math.round(finished - queued) }));
       } finally {
         await admin.query("delete from auth.users where id=any($1::uuid[])", [owners]);
