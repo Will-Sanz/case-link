@@ -22,9 +22,25 @@ No operator performs an unreported action in these public flows. Calendar files 
 
 ## Reproduce the browser check
 
-Run `node --import tsx scripts/run-parent-household-smoke.ts` with Playwright Chromium installed. It uses a simulated model response and starts a fresh offline browser with scripts and service workers disabled. It draws a blank fictional page, including a malicious instruction, and checks the two name fields against the synthetic source. It also exercises withdrawal after the first entry. No account, provider URL, credential, or user profile is required.
+Updated December 24. For one paid proposal, install Playwright Chromium and run `node --import tsx scripts/run-parent-household-smoke.ts --live-model` with the existing-key controls below. The browser stays offline. Only the blank fictional page is sent to Responses. The action can ask for two names without supplying their values. CaseLink checks both fields before typing and reads them back afterward. A declined, incomplete or unexpected reply stops the test. CI exercises the browser policy directly, including withdrawal after the first entry, without a model call. Neither check establishes provider permission or delivery.
 
-The optional `--live-model` mode additionally requires the existing synthetic model-test approvals and an approved key. It sends one image of the freshly created blank fixture to Responses, never a filled page. The browser stays offline and the model cannot propose an arbitrary value. A declined, incomplete, unaccounted or unexpected reply stops the test. CI uses the offline mode exclusively.
+## Live checks and capacity, December 24
+
+- Run `node --import tsx scripts/check-parent-public-sources.ts` without credentials. It checks review dates, the real City fridge match, the two state PDFs and four calendar identities. Add `--require-private-forms` for a release that needs protected preparation. The current clock correctly blocks that release. Both SNAP templates, WIC, PECO, PGW and Philadelphia water need renewed private source reviews. Unchanged public files do not extend review or collection windows.
+- With the built family app on loopback, set `CASELINK_PARENT_APP_BIND_ORIGIN` to its HTTP origin and run `node scripts/test-parent-public-load.mjs`. A local run with 32 concurrent clients completed 3,000 requests across five pages and one warm directory lookup in 4.87 seconds. There were zero failures. The slowest route had an 88 ms p95. This run excludes authentication, cold provider requests and hosted contention.
+- For the paid queue check, set `CASELINK_PARENT_RUN_LIVE_SMOKE=1`, `CASELINK_PARENT_LIVE_SMOKE_APPROVED_EXISTING_KEY=1`, `OPENAI_API_KEY` and the absolute path to the installed PGlite module in `CASELINK_PARENT_SQL_FIXTURE_MODULE`. Use a protected local shell. Run `node --import tsx scripts/test-parent-live-queue.ts`. It makes two real Responses requests and reads City data using invented inputs. It verifies saved plans, cancellation and an empty operations table in disposable PostgreSQL. It never connects to hosted Auth or Storage.
+- Separate live routing and request-question checks passed 16 and 8 cases respectively. Two routing cases stopped before calling a model. Two English and Spanish food-description turns and two minimized document checks also passed. All examples used invented households. A vision call on the blank browser capture proposed just the permitted action. Model and browser execution were checked separately.
+- The native database job starts 2,000 requests from separate test identities and runs four concurrent claim loops. A poll can return empty after a competing worker takes a row. Every request must still be claimed exactly once before any five-minute lease expires. These are database claims only. The hosted worker uses one connection by default and accepts up to four through its scoped profile.
+
+In an additional short local run, SQL statements shared one embedded PostgreSQL session while worker turns overlapped real model calls. Each family read back only its own plan. Elapsed time includes a 250 ms pause after each turn. No provider operations were created.
+
+| Requests | Concurrent turns | Elapsed | Longest start to readback |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 4.98 s | 4.73 s |
+| 5 | 2 | 6.64 s | 6.39 s |
+| 8 | 4 | 4.08 s | 3.83 s |
+
+The samples are too small to set an enrollment limit. Measure sustained mixed load, backlog recovery, per-service health, cost, provider quotas and safe shutdown on the actual hosted topology before opening enrollment. An embedded database cannot establish networked database concurrency.
 
 `npm run parent:test:ux` checks the built local app with fictional records in Chromium. It covers English and Spanish at 320, 390, 768 and 1280 CSS pixels, public link destinations, no off-site requests, calendar downloads, recovery, reflow and automated accessibility. Keep the original school and private account suites alongside it.
 
