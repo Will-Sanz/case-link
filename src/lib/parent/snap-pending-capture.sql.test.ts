@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
@@ -8,6 +9,7 @@ const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 const payload = Buffer.from("SYNTHETIC_NONPDF_SQL_QUEUE_FIXTURE"), digest = createHash("sha256").update(payload).digest("hex");
 type Scope = { owner: string; session: string; request: string; version: number; snapshot: string; hash: string; packet: string; authorization: string; job: string };
 describe.skipIf(!modulePath)("durable exact SNAP capture on existing jobs (explicit fake Vault)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   beforeAll(async () => {
     fixture = await createParentSqlFixture(modulePath!);
@@ -180,7 +182,7 @@ describe.skipIf(!modulePath)("durable exact SNAP capture on existing jobs (expli
     const s = await setup(); await stage(s); const before = await job(s);
     await expect(tx(async () => {
       await q("update auth.sessions set not_after=now()+interval '10 milliseconds' where id=$1", [s.session]);
-      await new Promise(resolve => setTimeout(resolve, 30));
+      vi.advanceTimersByTime(30);
       expect((await q("select now()<not_after transaction_current,clock_timestamp()>not_after actually_expired from auth.sessions where id=$1", [s.session]))[0]).toEqual({ transaction_current: true, actually_expired: true });
       return role("authenticated", action === "read" ? "select public.parent_get_snap_current_capture($1,$2)" : "select public.parent_replace_snap_personal_pages($1,$2,$3)", action === "read" ? [s.request, s.version] : [s.request, s.version, s.packet], s);
     })).rejects.toMatchObject({ code: "42501" });

@@ -52,6 +52,7 @@ const response = (request: SupportRequest) => ({
   json: async () => ({
     ok: true,
     request,
+    reviewedProgramIds: request.mandate.recipientIds,
     operations: [],
     historyLimited: false,
   }),

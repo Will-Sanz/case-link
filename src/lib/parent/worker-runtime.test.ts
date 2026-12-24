@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "./test-fixtures";
 import { SNAP_ES_TEMPLATE_ID, SNAP_SPANISH_APPLICATION_SOURCE, snapFormPreview, snapFormSource } from "./snap-form-source";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -465,6 +466,21 @@ describe("isolated parent worker runtime", () => {
         expect.objectContaining({ resolver: "operator" }),
       ]),
     );
+  });
+  it("preserves unknown model usage after a saved service pass without continuing generation", async () => {
+    const test = setup();
+    delete test.options.coordinate;
+    test.state.capabilityEnabled = false;
+    const model = vi.fn<typeof fetch>(async () => Response.json({
+      status: "completed",
+      output: [{ type: "function_call", name: "select_programs", call_id: "synthetic-call",
+        arguments: JSON.stringify({ selections: [{ need: "electricity", programId: "peco-cap" }] }) }],
+    }));
+    test.options.fetcher = model;
+    expect(await runOneParentJob(test.options)).toEqual({ state: "saved", usageComplete: false });
+    expect(model).toHaveBeenCalledOnce();
+    expect(test.database.query.mock.calls.filter(([sql]) => sql.includes("parent_reserve_ai_call"))).toHaveLength(1);
+    expect(test.execute).not.toHaveBeenCalled();
   });
   it("reserves AI budget before generation and never retries it without permission", async () => {
     const test = setup();
@@ -996,7 +1012,7 @@ describe("synthetic reference-only protected SNAP worker", () => {
     delete test.options.apiKey;test.options.continuationOnly=true;
     if(!senderAvailable)delete test.options.protectedSnapSubmission;
     test.fetcher.mockImplementation(async input=>{
-      const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe("objectid=122");
+      const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe(expectedShareQuery);
       return Response.json({ features:[{ attributes:{ objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:sourceConflict ? "School Meal Site" : "Food Site" } }] });
     });
     expect(await runOneParentJob(test.options)).toEqual({ state:"saved" });
@@ -1127,8 +1143,8 @@ describe("synthetic reference-only protected SNAP worker", () => {
         expect(url).toBe("https://api.openai.com/v1/responses");
         expect(test.database.query.mock.calls.filter(([sql]) => sql.includes("parent_reserve_ai_call"))).toHaveLength(model.mock.calls.length);
         const body = JSON.parse(String(init?.body));
-        expect(body).toMatchObject({ model: "gpt-6.1-sol", store: false, max_output_tokens: 3000 });
-        expect(JSON.parse(body.input[0].content)).toMatchObject({ needs: ["snap_new"], authorizedRecipients: ["snap-pa"] });
+        expect(body).toMatchObject({ model: "gpt-6.2-sol", store: false, max_output_tokens: 3000 });
+        expect(JSON.parse(body.input[1].content)).toMatchObject({ needs: ["snap_new"], authorizedRecipients: ["snap-pa"] });
         expect(String(init?.body)).not.toMatch(/protectedSnapPacket|snapshotHash|contentSha256|authorizationId|verificationId|strokes|ssn/i);
         for (const id of [test.intent.packetId, test.intent.authorizationId, test.intent.snapshotId, test.intent.requestId])
           expect(String(init?.body)).not.toContain(id);
@@ -1138,7 +1154,7 @@ describe("synthetic reference-only protected SNAP worker", () => {
       });
       test.options.fetcher = model;
       expect(await runOneParentJob(test.options)).toEqual({ state: "saved" });
-      expect(model).toHaveBeenCalledTimes(2);
+      expect(model).toHaveBeenCalledOnce();
       expect(test.checker.prepareCapture).toHaveBeenCalledOnce();
       expect(test.port.execute).not.toHaveBeenCalled(); expect(test.port.reconcile).not.toHaveBeenCalled();
       expect(test.execute).not.toHaveBeenCalled(); expect(test.state.prepared).toEqual([]);
@@ -1490,7 +1506,7 @@ describe("independent public food and SNAP work under one lease",()=>{
     test.state.leaseExpiresAt=new Date(now.getTime()+300000).toISOString();test.options.now=()=>now;
     test.state.claim.request.plan=buildSupportPlan(test.state.claim.request,now);
     test.state.claim.request.required_actions=[{ id:"snap-only-question",need:"snap_pending",reason:"personal_step",title:"Synthetic SNAP personal step",explanation:"Private SNAP canary",field:"statusReference" }];
-    test.fetcher.mockImplementation(async input=>{ const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe("objectid=122");
+    test.fetcher.mockImplementation(async input=>{ const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe(expectedShareQuery);
       return Response.json({ features:[{ attributes:{ objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:"Food Site" } }] }); });
     test.options.coordinate=vi.fn(async input=>{ await input.beforeCall?.();return { plan:buildSupportPlan(input.request,now),requiredActions:[],modelCalls:1,inputTokens:10,outputTokens:10 }; });
     return test;

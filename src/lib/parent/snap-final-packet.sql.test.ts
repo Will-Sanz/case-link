@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -15,6 +15,7 @@ const digest=createHash("sha256").update(payload).digest("hex");
 const vaultCreateDouble="create or replace function vault.create_secret(text) returns uuid language sql as $$insert into vault.secrets(secret) values($1) returning id$$";
 
 describe.skipIf(!modulePath)("SNAP encrypted staging SQL logic (explicit non-cryptographic Vault double)",()=>{
+ useFormFixtureClock();
  let fixture:Awaited<ReturnType<typeof createParentSqlFixture>>;
  const sessions=new Map<string,string>();
  async function tx<T>(fn:()=>Promise<T>){
@@ -132,7 +133,7 @@ describe.skipIf(!modulePath)("SNAP encrypted staging SQL logic (explicit non-cry
   expect([await count("vault.secrets"),await count("parent_private.snap_final_packets"),await count("public.parent_operations"),await count("parent_private.personal_act_evidence"),await count("parent_private.snap_submission_authorizations")]).toEqual(before);
  });
  it("recovers the caller-known intent after a lost response and never extends its consent or expiry on replay",async()=>{
-  const s=await captureSetup(),first=await authorize(s);await delay(5);
+  const s=await captureSetup(),first=await authorize(s);vi.advanceTimersByTime(5);
   expect(await recover(s)).toEqual(first);expect(await authorize(s)).toEqual(first);
   expect((await fixture.admin.query("select count(*)::int n from parent_private.snap_final_packet_authorizations where packet_id=$1",[s.key])).rows[0].n).toBe(1);
  });
@@ -229,13 +230,13 @@ describe.skipIf(!modulePath)("SNAP encrypted staging SQL logic (explicit non-cry
  });
  it("refuses an expired authorization on recovery/replay rather than extending its captured lifetime",async()=>{
   const s=await captureSetup();await fixture.admin.query("update parent_private.processing_controls set snap_protected_approved_until=clock_timestamp()+interval '0.25 seconds'");
-  await authorize(s);await delay(270);
+  await authorize(s);vi.advanceTimersByTime(270);
   await expect(recover(s)).rejects.toMatchObject({code:"42501"});await expect(authorize(s)).rejects.toMatchObject({code:"42501"});
  });
  it("uses current session expiry even when the SQL transaction began earlier",async()=>{
   const s=await captureSetup();await fixture.admin.query("update auth.sessions set not_after=clock_timestamp()+interval '0.05 seconds' where id=$1",[sessions.get(s.owner)]);
   await tx(async()=>{
-   await delay(70);
+   vi.advanceTimersByTime(70);
    await expect(role("authenticated",captureSql,[s.request,s.version,s.snapshot,s.snapshotHash,s.key,digest,payload.length,"synthetic-policy-1","synthetic-retention-1",[fixtureSnapApplication().household![0].id],true],s.owner)).rejects.toMatchObject({code:"42501"});
   });
  });
@@ -384,7 +385,7 @@ describe.skipIf(!modulePath)("SNAP encrypted staging SQL logic (explicit non-cry
   await fixture.admin.query("update public.parent_operations set executed_at=clock_timestamp(),state='delivery_unknown' where id=$1",[op]);
   await fixture.admin.query("update parent_private.snap_final_packet_authorizations set revoked_at=clock_timestamp() where id=$1",[s.authorization]);
   await purge();expect((await fixture.admin.query("select 1 from parent_private.snap_final_packets where id=$1",[b.binding.packetId])).rows).toHaveLength(1);
-  await delay(270);await purge();expect((await fixture.admin.query("select 1 from parent_private.snap_final_packets where id=$1",[b.binding.packetId])).rows).toEqual([]);
+  vi.advanceTimersByTime(270);await purge();expect((await fixture.admin.query("select 1 from parent_private.snap_final_packets where id=$1",[b.binding.packetId])).rows).toEqual([]);
   expect((await fixture.admin.query("select 1 from vault.secrets where id=$1",[keyId])).rows).toEqual([]);
  });
  it("stops old bytes after an actual saved application correction",async()=>{

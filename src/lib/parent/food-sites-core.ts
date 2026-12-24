@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { readBoundedBody } from "./http";
-import { SHARE_FOOD_ACCESS_SOURCE, type FoodAccessCityObservation } from "./food-access";
+import { SHARE_FOOD_ACCESS_SOURCE, shareName, shareAddress, type FoodAccessCityObservation } from "./food-access";
 
 export const FOOD_SOURCE_URL = "https://www.phila.gov/food/";
 export const FOOD_DIRECTORY_CACHE_SECONDS = 300;
@@ -21,13 +21,10 @@ const sourceSite = z.object({
   phone_number: optionalText,
   zip_code_exceptions: optionalText,
 });
-const normalizeShareText = (value: string) => value.toLowerCase().replace(/&/g, " and ").replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
-function matchesKnownShareSite(site: z.infer<typeof sourceSite>): boolean {
-  const name = normalizeShareText(site.site_name), category = normalizeShareText(site.category_type ?? "");
-  return site.zip_code === "19129"
-    && (name === "share community fridge" || name === "share food program community fridge and pantry")
-    && /^2901 (?:w|west) hunting park (?:ave|avenue)(?: philadelphia(?: pa)?(?: 19129)?)?$/.test(normalizeShareText(site.address))
-    && (category === "food site" || category === "community fridge");
+function closed(site: z.infer<typeof sourceSite>) {
+  return site.status !== "Active" ||
+    (site.temporary_closure && site.temporary_closure.toLowerCase() !== "no") ||
+    (site.seasonally_closed && site.seasonally_closed.toLowerCase() !== "no");
 }
 export type FoodSite = {
   id: number;
@@ -54,7 +51,7 @@ export type FoodSiteResult = {
 };
 
 /** Public ZIP-level discovery only: no account, family information or application is sent. */
-async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordId?: number): Promise<FoodSiteResult> {
+async function readDirectory(zip: string, fetcher: typeof fetch, checkShare = false) {
   z.string()
     .regex(/^191\d{2}$/)
     .parse(zip);
@@ -65,7 +62,10 @@ async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordI
   );
   const url = new URL(endpoint);
   url.search = new URLSearchParams({
-    where: selectedRecordId === undefined ? `zip_code='${zip}' AND status='Active'` : `objectid=${selectedRecordId}`,
+    // Include non-active rows and moves. The historical ID is only a conflict signal.
+    where: checkShare
+      ? "zip_code='19129' OR objectid=122 OR UPPER(site_name) LIKE 'SHARE%FRIDGE%' OR UPPER(address) LIKE '2901%HUNTING PARK%'"
+      : `zip_code='${zip}' AND status='Active'`,
     outFields: [
       "objectid",
       "site_name",
@@ -81,17 +81,18 @@ async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordI
       ...hoursFields,
     ].join(","),
     orderByFields: "site_name,objectid",
-    resultRecordCount: selectedRecordId === undefined ? "50" : "1",
+    resultRecordCount: "50",
     returnGeometry: "false",
     f: "json",
   }).toString();
   const response = await fetcher(url, {
     signal: AbortSignal.timeout(10000),
     redirect: "error",
-    next: { revalidate: FOOD_DIRECTORY_CACHE_SECONDS },
+    // Do not give old results a new checkedAt time during background revalidation.
+    cache: "no-store",
   });
   if (!response.ok) throw new Error("food_directory_unavailable");
-  const data = z
+  return z
     .object({
       features: z
         .array(z.object({ attributes: z.record(z.string(), z.unknown()) }))
@@ -103,45 +104,23 @@ async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordI
         new TextDecoder().decode(await readBoundedBody(response, 512000)),
       ),
     );
+}
+
+export async function findFoodSites(zip: string, fetcher: typeof fetch = fetch): Promise<FoodSiteResult> {
+  const data = await readDirectory(zip, fetcher);
   const sites: FoodSite[] = [];
   const sourceObservations: NonNullable<FoodSiteResult["sourceObservations"]> = [];
   for (const { attributes } of data.features) {
     const parsed = sourceSite.safeParse(attributes);
-    if (!parsed.success) {
-      if (selectedRecordId === SHARE_FOOD_ACCESS_SOURCE.cityRecordId && (attributes.objectid === selectedRecordId || attributes.objectid === String(selectedRecordId)))
-        sourceObservations.push({ id: selectedRecordId, state: "identity_conflict" });
-      continue;
-    }
+    if (!parsed.success || parsed.data.zip_code !== zip) continue;
     const site = parsed.data;
-    if (site.zip_code !== zip) {
-      if (selectedRecordId === SHARE_FOOD_ACCESS_SOURCE.cityRecordId && site.objectid === selectedRecordId)
-        sourceObservations.push({ id: site.objectid, state: "identity_conflict" });
-      continue;
-    }
-    if (
-      site.status !== "Active" ||
-      (site.temporary_closure &&
-        site.temporary_closure.toLowerCase() !== "no") ||
-      (site.seasonally_closed && site.seasonally_closed.toLowerCase() !== "no")
-    ) {
+    if (closed(site)) {
       sourceObservations.push({ id: site.objectid, state: "closed" });
       continue;
     }
     const deliveryOnly = /delivery[\s-]*only/i.test(site.category_type ?? "");
     if (deliveryOnly)
       sourceObservations.push({ id: site.objectid, state: "delivery_only" });
-    if (!deliveryOnly && selectedRecordId === SHARE_FOOD_ACCESS_SOURCE.cityRecordId && site.objectid === selectedRecordId && !matchesKnownShareSite(site)) {
-      sourceObservations.push({ id: site.objectid, state: "identity_conflict" });
-      continue;
-    }
-    if (selectedRecordId === SHARE_FOOD_ACCESS_SOURCE.cityRecordId && site.objectid === selectedRecordId && days.some(day => {
-      if (["start1","end1","start2","end2"].some(field => {
-        const value=attributes[`hours_${day}_${field}`];
-        return value != null && (typeof value !== "string" || value.trim() !== "");
-      })) return true;
-      const note=optionalText.safeParse(attributes[`hours_${day}_exceptions`]);
-      return !note.success || (!!note.data && !/^(?:open\s+)?(?:24\s+hours|24\s*\/\s*7)[.!]?$/i.test(note.data));
-    })) sourceObservations.push({ id:site.objectid,state:"conflicting_hours" });
     const hours = days.flatMap((day) => {
       const windows: string[] = [];
       for (const index of [1, 2]) {
@@ -197,19 +176,42 @@ async function readFoodSites(zip: string, fetcher: typeof fetch, selectedRecordI
   };
 }
 
-export async function findFoodSites(zip: string, fetcher: typeof fetch = fetch): Promise<FoodSiteResult> {
-  return readFoodSites(zip, fetcher);
-}
-
-/** Classify only the selected source record; callers cannot supply a public site's status. */
+/** A recycled City ID is neither proof of access nor proof that the fridge closed. */
 export async function findShareFoodAccessObservation(fetcher: typeof fetch = fetch): Promise<FoodAccessCityObservation> {
   try {
-    const id = SHARE_FOOD_ACCESS_SOURCE.cityRecordId, result = await readFoodSites("19129", fetcher, id);
-    const excluded = result.sourceObservations?.find(item => item.id === id);
-    const site = result.sites.find(item => item.id === id);
-    return { recordId: id, checkedAt: result.checkedAt, state: excluded?.state
-      ?? (site ? "listed_unconfirmed" : "not_returned") };
+    const data = await readDirectory("19129", fetcher, true);
+    const checkedAt = new Date().toISOString();
+    const rows = data.features.map(row => row.attributes);
+    const candidates = rows.filter(row =>
+      shareName(String(row.site_name)) || shareAddress(String(row.address)));
+    const oldId = SHARE_FOOD_ACCESS_SOURCE.cityRecordId;
+    const historical = rows.some(row => String(row.objectid) === String(oldId));
+    if (data.exceededTransferLimit || candidates.length > 1)
+      return { recordId: null, checkedAt, state: "identity_conflict" };
+    if (!candidates.length)
+      return historical ? { recordId: oldId, checkedAt, state: "identity_conflict" }
+        : { recordId: null, checkedAt, state: "not_returned" };
+    const row = candidates[0], site = sourceSite.safeParse(row).data;
+    if (!site || site.zip_code !== "19129" || !shareName(site.site_name) || !shareAddress(site.address) ||
+        rows.some(other => other !== row && String(other.objectid) === String(site.objectid)))
+      return row.objectid === oldId ? { recordId: oldId, checkedAt, state: "identity_conflict" }
+        : { recordId: null, checkedAt, state: "identity_conflict" };
+    const evidence = { recordId: site.objectid, checkedAt, name: site.site_name, address: site.address, zip: "19129" as const };
+    if (closed(site)) return { ...evidence, state: "closed" };
+    if (/delivery[\s-]*only/i.test([site.category_type, site.zip_code_exceptions].join(" ")))
+      return { ...evidence, state: "delivery_only" };
+    if (!/^(?:food site|community fridge)$/i.test(site.category_type ?? "") ||
+        /\bno pick[\s-]*up\b/i.test(site.zip_code_exceptions ?? ""))
+      return { ...evidence, state: "identity_conflict" };
+    for (const day of days) {
+      const times = ["start1","end1","start2","end2"].map(field => row["hours_" + day + "_" + field]);
+      const note = optionalText.safeParse(row["hours_" + day + "_exceptions"]);
+      if (times.some(value => value != null && (typeof value !== "string" || value.trim() !== "")) ||
+          !note.success || (note.data && !/^(?:open\s+)?(?:24\s+hours|24\s*\/\s*7)[.!]?$/i.test(note.data)))
+        return { ...evidence, state: "conflicting_hours" };
+    }
+    return { ...evidence, state: "listed_unconfirmed" };
   } catch {
-    return { recordId: SHARE_FOOD_ACCESS_SOURCE.cityRecordId, checkedAt: new Date().toISOString(), state: "unavailable" };
+    return { recordId: null, checkedAt: new Date().toISOString(), state: "unavailable" };
   }
 }

@@ -1,0 +1,239 @@
+.wrap {
+  width: var(--entry-width);
+  margin-inline: auto;
+}
+.greeting {
+  overflow: hidden;
+  background: #fbefdd;
+}
+.greeting .wrap {
+  display: grid;
+  grid-template-columns: 42% 58%;
+  align-items: center;
+}
+.landing .greeting h1 {
+  z-index: 1;
+  padding-block: 36px;
+  font-size: clamp(3rem, 5.2vw, 4.8rem);
+  line-height: 1;
+  letter-spacing: -0.049em;
+}
+.greeting img {
+  display: block;
+  width: calc(100% + 12vw);
+  max-width: 1320px;
+  height: 100%;
+  min-height: 270px;
+  max-height: 355px;
+  margin-left: -2.2vw;
+  object-fit: cover;
+  object-position: 50% 54%;
+  mask-image: linear-gradient(90deg, transparent, black 14%, black 94%, transparent);
+}
+.tasks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 22px;
+  padding-block: clamp(26px, 5vh, 52px) 36px;
+}
+.task[data-kind="food"], .entry[data-kind="food"] {
+  --fill: #deeede;
+  --rim: #bad7c2;
+  --action: #10563f;
+}
+.task[data-kind="job"], .entry[data-kind="job"] {
+  --fill: #dfebfa;
+  --rim: #bed6e9;
+  --action: #20427c;
+}
+.task[data-kind="benefit"], .entry[data-kind="benefit"] {
+  --fill: #efe8fc;
+  --rim: #d8ccf0;
+  --action: #4b3282;
+}
+.task[data-kind="utility"], .entry[data-kind="utility"] {
+  --fill: #fbe6ce;
+  --rim: #f0cda4;
+  --action: #803c14;
+}
+.task, .choice, .call, .back, .direct, .title {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--color-ink);
+  gap: 0.75rem;
+  min-height: 44px;
+  font-weight: 600;
+}
+.task, .title {
+  border-radius: 18px;
+  border: 1px solid var(--rim);
+  padding: 22px 26px;
+  gap: 22px;
+  min-height: 116px;
+  background: var(--fill);
+  font-size: clamp(1.28rem, 1.82vw, 1.55rem);
+  line-height: 1.22;
+  letter-spacing: -0.035em;
+}
+.task > svg:first-child, .title svg {
+  width: 62px;
+  height: 62px;
+}
+.task > svg:last-child, .choice > svg {
+  margin-left: auto;
+}
+.task:hover, .choice:hover {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.entry {
+  width: min(var(--entry-width), 46rem);
+  margin: 1.25rem auto 3rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  font-size: 1.125rem;
+}
+.entry .title h1 {
+  font-size: clamp(2rem, 3.5vw, 2.875rem);
+  overflow-wrap: anywhere;
+}
+.entry section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.entry section h2 {
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+}
+.choice {
+  justify-content: space-between;
+  border-radius: 12px;
+  border: 1px solid var(--rim);
+  padding: 0.85rem 1rem;
+  color: var(--action);
+  background: var(--color-surface);
+}
+.entry a.choice[href^="https://"] {
+  color: white;
+  background: var(--action);
+  border-color: var(--action);
+}
+.entry a.choice[href^="https://"]:hover { text-decoration: underline; }
+.entry .utility {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  border-top: 1px solid var(--rim);
+  padding-top: 1rem;
+}
+.utility h2 {
+  grid-column: 1 / -1;
+}
+.call, .back, .direct {
+  width: fit-content;
+  color: var(--action);
+  text-underline-offset: 4px;
+}
+.call, .back:hover, .direct:hover {
+  text-decoration: underline;
+}
+.entry[data-kind="food"] form button {
+  background: var(--action);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 0.85rem 1.25rem;
+  text-decoration: none;
+  font-size: 1.125rem;
+}
+.entry[data-kind="food"] section {
+  border-color: var(--rim);
+}
+.entry[data-kind="food"] section :is(p, a, dl > div, label) {
+  font-size: 1rem;
+}
+.entry[data-kind="food"] section a {
+  color: var(--action);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 1100px) {
+  .task, .title {
+    padding: 18px 20px;
+    gap: 16px;
+    min-height: 104px;
+  }
+  .task > svg:first-child, .title svg {
+    width: 52px;
+    height: 52px;
+  }
+  .greeting img {
+    margin-left: 0;
+    min-height: 240px;
+  }
+}
+@media (max-width: 940px) {
+  .greeting .wrap {
+    width: 100%;
+    display: block;
+  }
+  .landing .greeting h1 {
+    max-width: 560px;
+    padding: 30px 4.5% 16px;
+    font-size: clamp(2.3rem, 6vw, 3.2rem);
+  }
+  .greeting img {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: 215px;
+    object-position: center 27%;
+    mask-image: linear-gradient(0deg, black 87%, transparent);
+  }
+  .tasks {
+    gap: 14px;
+    padding-block: 24px;
+  }
+  .task, .title {
+    min-height: 86px;
+    padding: 14px 16px;
+    gap: 12px;
+    font-size: 1.24rem;
+  }
+  .task > svg:first-child, .title svg {
+    width: 48px;
+    height: 48px;
+  }
+}
+@media (max-width: 660px) {
+  .tasks, .entry .utility {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .task, .title {
+    min-height: 80px;
+    padding: 12px 16px;
+    font-size: 1.19rem;
+    border-radius: 16px;
+  }
+  .landing .greeting h1 {
+    max-width: 450px;
+    padding-block: 28px 14px;
+    font-size: clamp(2.2rem, 9.8vw, 2.95rem);
+  }
+  .entry[data-kind="food"] form button {
+    width: 100%;
+  }
+}
+@media (max-width: 365px) {
+  .task, .title {
+    min-height: 72px;
+    font-size: 1.1rem;
+    padding: 10px 12px;
+  }
+  .task > svg:first-child, .title svg {
+    width: 42px;
+    height: 42px;
+  }
+}

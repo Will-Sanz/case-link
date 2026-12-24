@@ -13,6 +13,7 @@ export function buildSecurityHeaders(options: {
   production: boolean;
   enableHsts: boolean;
   supabaseUrl?: string;
+  scheduling?: boolean;
 }): Array<{ key: string; value: string }> {
   let supabaseOrigin = "https://*.supabase.co";
   let supabaseWebSocket = "wss://*.supabase.co";
@@ -37,7 +38,9 @@ export function buildSecurityHeaders(options: {
     "img-src 'self' blob: data:",
     "font-src 'self' data:",
     `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocket}`,
-    "frame-src 'self' blob:",
+    options.scheduling
+      ? "frame-src 'self' blob: https://calendly.com/wcl-1/ https://calendly.com/sscl/ https://calendly.com/ncl-1/ https://calendly.com/nwcl/"
+      : "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

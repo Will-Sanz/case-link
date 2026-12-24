@@ -13,7 +13,7 @@ describe("assistant live validator transport", () => {
   it("counts each provider call and token without masking failure or logging a secret", async () => {
     const fetcher = vi.fn<typeof fetch>(async () =>
       Response.json({
-        model: "gpt-6.1-sol",
+        model: "gpt-6.2-sol",
         status: "completed",
         usage: { input_tokens: 10, output_tokens: 2 },
         output: [

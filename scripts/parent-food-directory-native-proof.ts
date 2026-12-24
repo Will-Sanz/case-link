@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "../src/lib/parent/test-fixtures";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
@@ -33,9 +34,9 @@ export function foodDirectoryNativeSource() {
       try { url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url); }
       catch { source.unexpected++; throw new Error("Unexpected request in the native public-source fixture"); }
       const where = url.searchParams.get("where");
-      const selected = where === "objectid=122", directory = where === "zip_code='19129' AND status='Active'";
+      const selected = where === expectedShareQuery, directory = where === "zip_code='19129' AND status='Active'";
       if (url.origin !== "https://services.arcgis.com" || url.username || url.password || url.hash || url.pathname !== cityPath || (!selected && !directory)
-        || (init?.method ?? "GET") !== "GET" || init?.body != null || url.searchParams.get("resultRecordCount") !== (selected ? "1" : "50")
+        || (init?.method ?? "GET") !== "GET" || init?.body != null || url.searchParams.get("resultRecordCount") !== "50"
         || url.searchParams.get("returnGeometry") !== "false" || url.searchParams.get("f") !== "json") {
         source.unexpected++; throw new Error("Unexpected request in the native public-source fixture");
       }

@@ -396,6 +396,7 @@ export function SupportDetail({ requestId }: { requestId: string }) {
   const { data, error, loading, reload, reloadIfIdle } = useParentResource<{
     request: SupportRequest;
     progress?: SupportProgress;
+    reviewedProgramIds?: string[];
   }>(`/requests/${requestId}`);
   const history = useParentResource<{
     operations: RecordedOperation[];
@@ -955,6 +956,7 @@ export function SupportDetail({ requestId }: { requestId: string }) {
               <PermissionEditor
                 ref={permissionEditor}
                 request={request}
+                reviewedProgramIds={data.reviewedProgramIds ?? []}
                 onChange={reload}
               />
             )}

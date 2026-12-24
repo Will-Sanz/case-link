@@ -9,6 +9,7 @@ export async function runParentWorkerService(
   options: WorkerRuntimeOptions & {
     foodDescriptionProjectId?: string;
     watch?: boolean;
+    additionalDatabases?: WorkerRuntimeOptions["database"][];
     signal?: AbortSignal;
     notifications?: Omit<
       Parameters<typeof runOneParentNotification>[0],
@@ -17,6 +18,9 @@ export async function runParentWorkerService(
   },
 ): Promise<void> {
   const { database, apiKey, signal } = options;
+  const connections = [database, ...(options.additionalDatabases ?? [])];
+  if (connections.length > 4 || new Set(connections).size !== connections.length)
+    throw new Error("Each worker requires a separate scoped connection, up to four.");
   let planningReady = false,
     healthFailed = false;
   let heartbeat: Promise<void> | null = null;
@@ -28,6 +32,7 @@ export async function runParentWorkerService(
           new URL("/health", options.brokerOrigin),
           {
             headers: { authorization: `Bearer ${options.brokerSecret}` },
+            redirect: "error",
             signal: AbortSignal.timeout(3000),
           },
         );
@@ -55,33 +60,41 @@ export async function runParentWorkerService(
           });
       }, 20000)
     : null;
-  try {
+  // A single heartbeat owns readiness for this process. Each connection claims
+  // one turn at a time under PostgreSQL leases and the shared model budget.
+  async function consume(database: WorkerRuntimeOptions["database"]) {
     do {
       if (signal?.aborted || healthFailed) break;
-      await runOneParentJob({ ...options, continuationOnly: !planningReady });
+      const plan = await runOneParentJob({ ...options, database, continuationOnly: !planningReady });
       if (signal?.aborted || healthFailed) break;
-      if (apiKey)
-        await runOneParentAssistantTurn({
-          database,
-          apiKey,
-          fetcher: options.fetcher,
-          now: options.now,
-        });
+      const model = { database, apiKey, fetcher: options.fetcher, now: options.now };
+      const assistant = apiKey ? await runOneParentAssistantTurn(model) : undefined;
       if (signal?.aborted || healthFailed) break;
-      if (apiKey) await runOneFoodDescriptionTurn({ database, apiKey, projectId: options.foodDescriptionProjectId, fetcher: options.fetcher, now: options.now });
+      const description = apiKey
+        ? await runOneFoodDescriptionTurn({ ...model, projectId: options.foodDescriptionProjectId })
+        : undefined;
       if (signal?.aborted || healthFailed) break;
-      if (!signal?.aborted && options.notifications)
-        await runOneParentNotification({ ...options.notifications, database });
-      if (!options.watch || signal?.aborted) break;
+      const notification = options.notifications
+        ? await runOneParentNotification({ ...options.notifications, database })
+        : undefined;
+      if (!options.watch || signal?.aborted || healthFailed) break;
+      // Bound busy polling per connection and back off on uncertain outcomes.
+      const states = [plan.state, assistant?.state, description, notification];
+      const busy = states.includes("saved") || states.includes("sent");
+      const backoff = plan.usageComplete === false || states.includes("failed") || states.includes("delivery_unknown");
       try {
-        await delay(5000, undefined, { signal });
+        await delay(busy && !backoff ? 250 : 5000, undefined, { signal });
       } catch (error) {
         if (!signal?.aborted) throw error;
       }
     } while (!signal?.aborted);
+  }
+  try {
+    await Promise.all(connections.map(consume));
     if (healthFailed)
       throw new Error("The private worker health connection was lost.");
   } finally {
+    healthFailed = true;
     if (timer) clearInterval(timer);
     await heartbeat;
     await database.query("select parent_private.parent_record_food_description_health(false,$1,$2)", [FOOD_DESCRIPTION_FINGERPRINT, options.foodDescriptionProjectId ?? null]).catch(() => {});

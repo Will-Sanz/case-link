@@ -26,9 +26,41 @@ try {
       return route.continue();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    assert.equal(await page.getByRole('link', { name: 'Find support for my family', exact: true }).getAttribute('href'), '/get-support');
-    await page.goto(origin + '/get-support', { waitUntil: 'domcontentloaded' });
     const main = page.getByRole('main');
+    const choices = [
+      ['Food today', 'food-today', 'Comida para hoy'],
+      ['Help buying groceries', 'groceries', 'Ayuda para comprar comida'],
+      ['Utility bills', 'utilities', 'Luz, gas y agua'],
+      ['Job support', 'jobs', 'Apoyo laboral'],
+    ];
+    async function checkPage() {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+      assert.deepEqual(audit.violations.map(v => v.id), []);
+    }
+    await main.getByRole('heading', { name: 'What do you need help with?' }).waitFor();
+    await checkPage();
+    await page.getByRole('button', { name: 'Español', exact: true }).click();
+    for (const [, id, label] of choices) {
+      assert.equal(await main.getByRole('link', { name: label, exact: true }).getAttribute('href'), `/get-support?need=${id}`);
+    }
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    for (const [label, id] of choices) {
+      const link = main.getByRole('link', { name: label, exact: true });
+      assert.equal(await link.getAttribute('href'), `/get-support?need=${id}`);
+      await link.click();
+      await main.getByRole('heading', { name: label, level: 1, exact: true }).waitFor();
+      assert.equal(await main.locator('details, a[href^="http"], input[type="password"]').count(), 0);
+      if (id === 'jobs') {
+        await main.getByText(/Choose a goal to see local centers/).waitFor();
+        await main.locator('a[href="tel:+18337505627"]').waitFor();
+      } else {
+        await main.locator('a[href="/support/help#urgent"]').waitFor();
+      }
+      await checkPage();
+      await main.getByRole('link', { name: 'Back', exact: true }).click();
+    }
+    await page.goto(origin + '/get-support', { waitUntil: 'domcontentloaded' });
     await main.getByRole('group', { name: 'Do you need help today?', exact: true }).waitFor();
     await main.getByLabel('ZIP code', { exact: true }).waitFor();
     await main.getByRole('button', { name: 'Find support', exact: true }).waitFor();
@@ -37,9 +69,7 @@ try {
     assert.deepEqual(await availability.json(), { ok: true, available: false });
     assert.equal(await main.getByLabel('Tell us what you need (optional)').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Ask CaseLink for assistance' }).count(), 0);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-    assert.deepEqual(audit.violations.map(v => v.id), []);
+    await checkPage();
     await page.goto(origin + '/support/help', { waitUntil: 'domcontentloaded' });
     await main.getByText('More food and WIC resources', { exact: true }).click();
     for (const href of [
@@ -54,7 +84,7 @@ try {
     assert.deepEqual(mutations, []);
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(`${device}: Get support, five official links, accessibility and sign-in entry passed.`);
+    console.log(`${device}: four public services, language, Get support, five official links, accessibility and sign-in entry passed.`);
   }
 } finally {
   await browser.close();

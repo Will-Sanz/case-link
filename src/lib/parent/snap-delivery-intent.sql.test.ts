@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -11,6 +12,7 @@ const permissionVersion = "synthetic-delivery-v1";
 type Scope = { owner: string; request: string; version: number; snapshot: string; snapshotHash: string; packet: string; authorization: string; operation: string; intent: Record<string, unknown> };
 
 describe.skipIf(!modulePath)("closed SNAP delivery SQL (synthetic Vault, non-PDF bytes and verification receipt only)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => {

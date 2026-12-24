@@ -1,6 +1,8 @@
+import { expectedShareQuery } from "./test-fixtures";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -12,6 +14,7 @@ const contentHash = createHash("sha256").update("SYNTHETIC_NONPDF_SQL_METADATA_O
 const personalRegions = ["applicant_signature_printed_page_1", "rights_certification_printed_page_5"];
 
 describe.skipIf(!modulePath)("protected SNAP canonical operation binding SQL (synthetic verifier and Vault only)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => {
@@ -114,7 +117,7 @@ describe.skipIf(!modulePath)("protected SNAP canonical operation binding SQL (sy
       fetcher: async input => {
         const url = new URL(String(input));
         if (!mixed || url.origin !== "https://services.arcgis.com") return forbidden();
-        expect(url.searchParams.get("where")).toBe("objectid=122");
+        expect(url.searchParams.get("where")).toBe(expectedShareQuery);
         return Response.json({ features: [{ attributes: { objectid: 122, site_name: "Share Community Fridge", address: "2901 W Hunting Park Ave", zip_code: "19129", status: "Active", category_type: "Food Site" } }] });
       }, coordinate: forbidden, protectedSnapSubmission: { execute: forbidden, reconcile: forbidden } });
     expect(result).toEqual({ state: "saved" });
@@ -212,7 +215,7 @@ describe.skipIf(!modulePath)("protected SNAP canonical operation binding SQL (sy
     await expect(role("authenticated", "select public.parent_get_snap_review($1,$2)", [s.request, s.version], other.owner)).rejects.toMatchObject({ code: "42501" });
     await expect(tx(async () => {
       await fixture.admin.query("update auth.sessions set not_after=now()+interval '10 milliseconds' where id=$1", [sessions.get(s.owner)]);
-      await new Promise(resolve => setTimeout(resolve, 30));
+      vi.advanceTimersByTime(30);
       await fixture.admin.query("set local role authenticated");
       await fixture.admin.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ role: "authenticated", sub: s.owner, session_id: sessions.get(s.owner), amr: [{ method: "otp" }] })]);
       return fixture.admin.query("select public.parent_get_snap_review($1,$2)", [s.request, s.version]);

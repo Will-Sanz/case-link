@@ -112,3 +112,6 @@ export function fixtureRequest(
     ...overrides,
   };
 }
+
+// Keep worker and browser boundary tests independent of the query builder.
+export const expectedShareQuery = "zip_code='19129' OR objectid=122 OR UPPER(site_name) LIKE 'SHARE%FRIDGE%' OR UPPER(address) LIKE '2901%HUNTING PARK%'";

@@ -1,0 +1,38 @@
+.plan, .buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.plan { margin-top: 0.75rem; }
+.plan button, .plan a, .plan input {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  max-width: 100%;
+  font: inherit;
+  font-weight: 600;
+  background: white;
+  color: var(--action);
+  border: 1px solid var(--rim);
+  padding: 0.6rem 0.9rem;
+  border-radius: 12px;
+}
+.plan button[aria-expanded="true"], .plan button[aria-pressed="true"] {
+  background: var(--action);
+  color: white;
+}
+.panel {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--fill);
+  overflow-wrap: anywhere;
+}
+.panel label { display: grid; gap: 0.35rem; }
+.panel input { width: 100%; min-width: 0; }
+.panel a, .panel button { justify-content: center; }
+.buttons > button { min-width: 5rem; }

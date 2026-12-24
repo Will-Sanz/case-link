@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { SNAP_APPLICATION_SOURCE, SNAP_SPANISH_APPLICATION_SOURCE, SNAP_EN_TEMPLATE_ID, SNAP_ES_TEMPLATE_ID, snapFormPreview } from "./snap-form-source";
@@ -7,6 +8,7 @@ import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fi
 
 const runtime = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 describe.skipIf(!runtime)("explicit immutable SNAP document sources against PostgreSQL", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => {

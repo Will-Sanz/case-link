@@ -84,7 +84,18 @@ jobs:
 
       - name: Start isolated Supabase and apply migrations
         run: |
-          npx --yes supabase@2.111.0 start
+          # Image downloads can temporarily occupy the local DB port on a new runner.
+          # Retry only this bind error before the database has started.
+          log="$RUNNER_TEMP/supabase-start.log"
+          if ! npx --yes supabase@2.111.0 start >"$log" 2>&1; then
+            if ! grep -Fq "failed to bind host port 0.0.0.0:54322/tcp: address already in use" "$log"; then
+              node --input-type=module -e 'import { safeLocalStackOutput } from "./scripts/parent-local-stack.mjs"; import { readFileSync } from "node:fs"; console.error(safeLocalStackOutput(readFileSync(process.argv[1], "utf8")).slice(-2400))' "$log"
+              exit 1
+            fi
+            npx --yes supabase@2.111.0 stop --no-backup
+            sleep 65
+            npx --yes supabase@2.111.0 start >/dev/null
+          fi
           npx --yes supabase@2.111.0 db reset --local
 
       - name: Verify grants, RLS, transactions, and concurrent limits
@@ -108,17 +119,40 @@ jobs:
       - name: Install the browser for synthetic workflow checks
         run: npx playwright install --with-deps chromium
 
-      - name: Verify protected document consent, recovery, and accessibility in Chromium
-        run: NODE_ENV=test CASELINK_PARENT_TEST_PROTECTED_PAGE_BROWSER=1 npx vitest run src/lib/parent/utility-protected-page.test.ts
-
-      - name: Verify family profile recovery and accessibility in Chromium
-        run: NODE_ENV=test CASELINK_PARENT_TEST_PROFILE_BROWSER=1 npx vitest run src/features/parent/family-profile.browser.test.ts
-
       - name: Install PDF text verification tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
       - name: Verify account flows, casework, accessibility, and downloaded PDFs
         run: npm run test:e2e
+
+      - name: Stop isolated Supabase
+        if: always()
+        run: npx --yes supabase@2.111.0 stop --no-backup
+
+  parent-forms-and-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser for synthetic workflow checks
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify protected document consent, recovery, and accessibility in Chromium
+        run: NODE_ENV=test CASELINK_PARENT_TEST_PROTECTED_PAGE_BROWSER=1 npx vitest run src/lib/parent/utility-protected-page.test.ts
+
+      - name: Verify family profile recovery and accessibility in Chromium
+        run: NODE_ENV=test CASELINK_PARENT_TEST_PROFILE_BROWSER=1 npx vitest run src/features/parent/family-profile.browser.test.ts
 
       - name: Verify parent chat, recovery and accessibility in Chromium
         run: |
@@ -131,10 +165,27 @@ jobs:
             sleep 1
           done
           node --import tsx tests/parent/ux-review.mjs
+          npm install --prefix "$RUNNER_TEMP/parent-sql-runtime" --no-save --no-package-lock --ignore-scripts @electric-sql/pglite@0.3.14
+          export CASELINK_PARENT_SQL_FIXTURE_MODULE="$RUNNER_TEMP/parent-sql-runtime/node_modules/@electric-sql/pglite/dist/index.js"
+          test -f "$CASELINK_PARENT_SQL_FIXTURE_MODULE"
+          PARENT_TEST_ORIGIN=http://127.0.0.1:3200 NODE_ENV=test npx vitest run src/lib/parent/document-upload-flow.sql.test.ts
 
-      - name: Stop isolated Supabase
+      - name: Save only the signed-out synthetic public page screenshots for visual review
         if: always()
-        run: npx --yes supabase@2.111.0 stop --no-backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: caselink-public-screens
+          path: tmp/parent-verification/production-ux/public-*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Verify protected SNAP review and rendered application fields in English and Spanish
+        run: |
+          python3 -m venv "$RUNNER_TEMP/parent-pdf"
+          export CASELINK_PYTHON_BIN="$RUNNER_TEMP/parent-pdf/bin/python"
+          "$CASELINK_PYTHON_BIN" -m pip install --only-binary=:all: pdfplumber==0.11.8 pypdf==6.21.4 pypdfium2==5.14.0 Pillow==13.0.0
+          NODE_ENV=test CASELINK_PARENT_TEST_NATIVE_HTTP=1 npx vitest run --testTimeout=90000 \
+            src/lib/parent/snap-{application-preview,candidate-assembly,direct-completion,draft,final-pdf,protected-review,signing-copy,spanish-form}.test.ts
 
   parent-native-security:
     runs-on: ubuntu-latest
@@ -174,7 +225,9 @@ jobs:
           node scripts/parent-local-stack.mjs start
           node scripts/parent-local-stack.mjs reset
 
-      - name: Verify native parent grants, RLS, transactions and concurrency
+      - name: Verify native parent grants, RLS, transactions and 2000 queued requests
+        env:
+          CASELINK_PARENT_TEST_QUEUE_LOAD: "1"
         run: npm run parent:test:db
 
       - name: Install the headless account-flow browser

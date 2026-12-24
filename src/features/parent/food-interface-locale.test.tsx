@@ -110,14 +110,14 @@ it("keeps a utility-only interface on its existing language boundary",async()=>{
  expect((await screen.findByLabelText("Household ZIP code")).closest("form")?.lang).toBe("en");
 });
 
-it.each(languages)("localizes food partner source notices but preserves original directory wording in %s",async locale=>{
+it.each(languages)("localizes contact information but preserves original directory wording in %s",async locale=>{
  const request=fixtureRequest();request.intake.needs=["snap_pending"];request.mandate.recipientIds=["snap-pa"];
  vi.stubGlobal("fetch",vi.fn(async()=>response({partners:[{legacyResourceId:"synthetic",name:"Original directory wording",officialUrl:"https://example.invalid/original",programIds:["snap-pa"],sourceCheckedAt:"2026-11-01",directoryUpdatedAt:"2026-11-02T12:00:00Z"}]})));
  render(<ParentLocaleProvider initialLocale={locale}><SupportPartners request={request}/></ParentLocaleProvider>);
- expect(await screen.findByRole("heading",{name:locale==="es"?"Programas asociados existentes de CaseLink":"Existing CaseLink partners"})).toBeTruthy();
+ expect(await screen.findByRole("heading",{name:locale==="es"?"Contactos de los programas":"Program contacts"})).toBeTruthy();
  expect(screen.getByRole("link",{name:"Original directory wording"}).getAttribute("href")).toBe("https://example.invalid/original");
  expect(screen.getByRole("link",{name:"Original directory wording"}).closest("[lang]")?.getAttribute("lang")).toBe("");
- expect(screen.getByText(text(locale,"Existing partner · direct contact available · automated delivery not connected"))).toBeTruthy();
+ expect(screen.getByText(text(locale,"Listing a program here doesn't send it your information."))).toBeTruthy();
 });
 
 it.each(languages)("keeps original recorded program wording and its source language separate in %s",async locale=>{

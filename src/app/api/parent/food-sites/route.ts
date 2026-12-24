@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findFoodSites } from "@/lib/parent/food-sites";
+import { publicFoodSites } from "@/lib/parent/food-sites";
 import { parentJson } from "@/lib/parent/http";
 
 export async function GET(request: Request) {
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       400,
     );
   try {
-    return parentJson({ ok: true, ...(await findFoodSites(zip!)) });
+    return parentJson({ ok: true, ...(await publicFoodSites(zip!)) });
   } catch {
     return parentJson(
       {

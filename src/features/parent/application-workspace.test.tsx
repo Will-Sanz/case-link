@@ -14,6 +14,7 @@ import type { SupportRequest } from "@/lib/parent/domain";
 import { initialIntake, buildMandate } from "./intake";
 import { useParentResource } from "./use-parent-resource";
 import { SupportActivity, type RecordedOperation } from "./support-activity";
+import { fixtureFormTime } from "@/lib/parent/form-test-clock";
 import { fixtureProtectedSnapOperation } from "@/lib/parent/test-fixtures";
 import type { SnapProtectedOperation } from "@/lib/parent/snap-protected-operation";
 import { COMPASS_CAPTCHA, COMPASS_FAMILY_SAFETY } from "@/lib/parent/browser-policy";
@@ -205,6 +206,7 @@ describe("canonical application continuity", () => {
     await screen.findByText(/saved WIC evidence needs a service check/);
   });
   it("places one current prepared draft directly after the overview and before all answer details", async () => {
+    vi.setSystemTime(fixtureFormTime);
     const request = fixture(), operation: RecordedOperation = { id: "draft", request_id: request.id, request_version: request.version, need: "snap_new", program_id: "snap-pa", action: "prepare", state: "prepared", artifact_id: "exact-form", form: { preparation_only: true }, created_at: request.created_at };
     mockApi(); const history = { data: { operations: [operation], historyLimited: false }, loading: false, error: null, reload: vi.fn() };
     render(<ApplicationWorkspace request={request} history={history}><section id="application-receipts"><SupportActivity request={request} history={history} onChange={vi.fn()}/></section></ApplicationWorkspace>);
@@ -285,6 +287,7 @@ function openSection(name: RegExp) {
 }
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 

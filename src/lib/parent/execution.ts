@@ -66,16 +66,15 @@ export async function executeSupportOperation(input: {
     };
   const operationId = await input.store.prepare(input.operation);
   const frozen = await input.store.begin(operationId);
+  let receipt: z.infer<typeof receiptSchema>;
   try {
-    const receipt = receiptSchema.parse(
+    receipt = receiptSchema.parse(
       await input.transport!.execute({
         ...frozen,
         idempotencyKey: input.operation.idempotencyKey,
         signal: AbortSignal.timeout(60000),
       }),
     );
-    await input.store.finish(operationId, receipt.state, receipt);
-    return { state: receipt.state, receipt };
   } catch {
     // A timeout or malformed receipt does not prove failure; never blindly repeat a submission.
     await input.store.finish(operationId, "delivery_unknown", {
@@ -84,4 +83,8 @@ export async function executeSupportOperation(input: {
     });
     return { state: "delivery_unknown" };
   }
+  // A lost commit reply may mean the receipt is already durable. Let the lease
+  // recovery path consult that operation instead of writing contradictory evidence.
+  await input.store.finish(operationId, receipt.state, receipt);
+  return { state: receipt.state, receipt };
 }

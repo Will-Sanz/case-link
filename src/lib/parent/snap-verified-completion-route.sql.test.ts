@@ -1,5 +1,7 @@
+import { expectedShareQuery } from "./test-fixtures";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SNAP_APPLICATION_NOTICE_VERSION } from "./constants";
 import { fixtureIntake, fixtureMandate, fixtureSnapApplication } from "./test-fixtures";
@@ -12,6 +14,7 @@ const bytes = Buffer.from("SYNTHETIC_NONPDF_ROUTE_AUTHORITY_ONLY"), digest = cre
 type Scope = { owner: string; request: string; version: number; snapshot: string; hash: string; packet: string; acquisition: string; authorization: string; subjects: string[] };
 
 describe.skipIf(!modulePath)("closed SNAP completion method/route authority (SQL logic only)", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const sessions = new Map<string, string>();
   beforeAll(async () => {
@@ -187,7 +190,7 @@ describe.skipIf(!modulePath)("closed SNAP completion method/route authority (SQL
       await park();const scope=await ready(true,true);let sends=0,reconciles=0;
       const options:WorkerRuntimeOptions={ database:{ query:(sql,values)=>call("parent_worker",sql,values) },continuationOnly:true,
         brokerOrigin:"http://127.0.0.1:3310",brokerSecret:"synthetic-only-no-live-secret-32-characters",supabaseOrigin:"http://127.0.0.1:55321",
-        fetcher:async input=>{const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe("objectid=122");
+        fetcher:async input=>{const url=new URL(String(input));expect(url.origin).toBe("https://services.arcgis.com");expect(url.searchParams.get("where")).toBe(expectedShareQuery);
           return Response.json({ features:[{ attributes:{ objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:"Community Fridge" } }] }); } };
       if(state==="delivery_unknown"){
         await fixture.admin.query(`insert into parent_private.provider_capabilities(program_id,action,enabled,transport_verified,requires_form,permission_version,permission_reference,allowed_fields,field_categories,required_acts,verified_until)

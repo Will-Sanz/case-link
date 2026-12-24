@@ -25,7 +25,6 @@ export function ParentShell({
     <div className={styles.shell}>
       <a className={styles.skip} href="#main-content">
         {t("Skip to content")}</a>
-      {showRecognition && <div lang="en"><ChatGptFuturesBanner /></div>}
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Link className={styles.brand} href="/" aria-label={t("CaseLink home")}>
@@ -34,10 +33,10 @@ export function ParentShell({
           <ParentNavigation signedIn={signedIn} />
         </div>
       </header>
-      <main id="main-content" lang="en" tabIndex={-1} className={styles.main}>
+      <main id="main-content" data-home={pathname === "/" || undefined} lang="en" tabIndex={-1} className={styles.main}>
         {children}
       </main>
-      {pathname !== "/get-support" && <div lang="en" className={chatStyles.dock}><FloatingAssistant signedIn={signedIn} /></div>}
+      {pathname !== "/" && pathname !== "/get-support" && <div lang="en" className={chatStyles.dock}><FloatingAssistant signedIn={signedIn} /></div>}
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <div className={styles.footerBrand}>
@@ -45,18 +44,19 @@ export function ParentShell({
               <CaseLinkWordmark />
             </Link>
             <p>{t("Support for your family, with you in control.")}</p>
-            <p>{t("Built in Philadelphia.")}</p>
           </div>
           <nav className={styles.footerLinks} aria-label={t("Footer")}>
             <Link href="/support/privacy#data-policy">{t("Data policy")}</Link>
             <Link href="/support/privacy">{t("Privacy policy")}</Link>
             <Link href="/support/terms">{t("Terms of service")}</Link>
             <Link href="/support/help">{t("Get help")}</Link>
-            <ParentDisplaySettings className={styles.footerSettings} />
+            <Link href="/product">{t("How it works")}</Link>
+            {pathname !== "/" && <ParentDisplaySettings className={styles.footerSettings} />}
             <a href="mailto:willsanz23@gmail.com">{t("Contact CaseLink")}</a>
           </nav>
         </div>
       </footer>
+      {showRecognition && <div lang="en"><ChatGptFuturesBanner /></div>}
     </div>
   );
 }

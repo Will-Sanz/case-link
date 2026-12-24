@@ -93,7 +93,7 @@ function GeneralHelp({
         {t("You can choose “Not sure” where offered. Optional details do not need to delay your application.")}</p>
       <nav aria-label={t("Ways to get assistance")} className={chatStyles.helpLinks}>
         {!intake && (
-          <Link href="/get-support" onClick={onAction}>
+          <Link href="/" onClick={onAction}>
             {t("Start a support request")}</Link>
         )}
         <a href={SNAP_NEW_APPLICATION_URL} onClick={onAction}>

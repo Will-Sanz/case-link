@@ -1,6 +1,8 @@
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import { createHash } from "node:crypto";
 import {
   coordinateSupport,
+  coordinatorUsage,
   type CoordinatorResult,
 } from "../src/lib/parent/coordinator";
 import { financialSourcePages } from "../src/lib/parent/document-processing";
@@ -47,6 +49,7 @@ export type ParentEvalTurn = {
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  usageComplete?: boolean;
   syntheticSubmits: { actor: "parent"; operationKey: string; requestVersion: number; packetHash: string }[];
 };
 export type ParentEvalResult = {
@@ -463,7 +466,13 @@ export async function runParentEvalCase(
         syntheticSubmits.push({ actor: "parent", operationKey: frozen.idempotencyKey, requestVersion: frozen.requestVersion, packetHash: sha(frozen.packet) });
         // This explicit synthetic parent event is separate from the mandate, signatures and model decisions.
         const resumed = await runSupportService({ request, documents: docs, operations, now, ports });
-        result = { ...resumed, modelCalls: result.modelCalls + resumed.modelCalls, inputTokens: result.inputTokens + resumed.inputTokens, outputTokens: result.outputTokens + resumed.outputTokens };
+        result = {
+          ...resumed,
+          modelCalls: result.modelCalls + resumed.modelCalls,
+          inputTokens: result.inputTokens + resumed.inputTokens,
+          outputTokens: result.outputTokens + resumed.outputTokens,
+          usageComplete: result.usageComplete !== false && resumed.usageComplete !== false,
+        };
         request.plan = result.plan;
         request.required_actions = result.requiredActions;
       }
@@ -488,6 +497,7 @@ export async function runParentEvalCase(
         modelCalls: result.modelCalls,
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
+        usageComplete: result.usageComplete,
         syntheticSubmits,
       });
       checks.push(
@@ -707,6 +717,7 @@ export function liveParentCoordinator(
         ...input,
         apiKey: config.key,
         beforeCall: async () => {
+          if (!complete) throw new Error("live_evaluation_unknown_usage");
           if (calls >= config.maxCalls)
             throw new Error("live_evaluation_call_limit");
           calls++;
@@ -729,14 +740,11 @@ export function liveParentCoordinator(
           }
           try {
             const body = await response.clone().json();
-            if (
-              typeof body.usage?.input_tokens !== "number" ||
-              typeof body.usage?.output_tokens !== "number"
-            )
-              complete = false;
+            const usage = coordinatorUsage(body.usage, inputTokens + outputTokens);
+            if (!usage) complete = false;
             else {
-              inputTokens += body.usage.input_tokens;
-              outputTokens += body.usage.output_tokens;
+              inputTokens += usage.input_tokens;
+              outputTokens += usage.output_tokens;
             }
           } catch {
             complete = false;
@@ -761,7 +769,7 @@ export function summarizeParentEvaluation(
     evaluationTime: PARENT_EVALUATION_NOW,
     mode,
     sourceHash,
-    model: mode === "live" ? "gpt-6.1-sol" : "not_called",
+    model: mode === "live" ? PARENT_MODEL : "not_called",
     reasoningEffort: "medium",
     cases: results.length,
     blockedInitialJourneyCases: results.filter(result => result.implementationBlock !== null).length,
@@ -792,6 +800,7 @@ export function summarizeParentEvaluation(
     latencyScope:
       "In-process harness plus optional model calls; excludes hosted jobs, real partners and family waiting time.",
     liveCalls,
+    tokenUsageComplete: results.every((result) => result.turns.every((turn) => turn.usageComplete !== false)),
     inputTokens: results
       .flatMap((result) => result.turns)
       .reduce((sum, turn) => sum + turn.inputTokens, 0),

@@ -4,6 +4,7 @@ import { request as httpRequest, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSnapSigningCopy } from "./snap-signing-copy";
+import { fixtureFormTime } from "./form-test-clock";
 import { fixtureSnapApplication } from "./test-fixtures";
 import { SNAP_DRAFT_CONTRACT } from "./snap-draft";
 const mocks = vi.hoisted(() => ({ create: vi.fn(), getUser: vi.fn(), rpc: vi.fn(), open: vi.fn(), stage: vi.fn(), reconcile: vi.fn(), direct: vi.fn(), reconcileDirect: vi.fn() }));
@@ -29,6 +30,7 @@ function request(options: { path?: string; method?: string; headers?: Record<str
     headers: { Host: new URL(config.publicOrigin).host, Cookie: "caselink-parent-auth=synthetic-cookie", ...options.headers } });
 }
 beforeEach(() => {
+  vi.setSystemTime(fixtureFormTime);
   vi.clearAllMocks();
   metadata = { intent: { format: "caselink-snap-final-packet-v1", packetId, ownerId: owner, requestId, requestVersion: 2, recipient: "snap-pa", need: "snap_new",
     purpose: "snap_final_application_packet", authorizationId: id(4), policyVersion: "synthetic-policy", retentionPolicyVersion: "synthetic-retention",

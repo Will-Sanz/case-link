@@ -13,20 +13,24 @@ export async function runParentSupportWorker(env: Record<string, string | undefi
     throw new Error(
       "A scoped worker database, isolated parent origin and storage broker are required.",
     );
-  const service = createParentServiceDatabase(target);
-  const stop = () => service.close();
+  // Live expansion is explicit. One-shot maintenance keeps its one-pass guarantee.
+  const concurrency = env.CASELINK_PARENT_WORKER_CONCURRENCY ?? "1";
+  if (!/^[1-4]$/.test(concurrency)) throw new Error("Worker concurrency must be 1 through 4.");
+  const services = Array.from({ length: watch ? Number(concurrency) : 1 }, () => createParentServiceDatabase(target));
+  const stop = () => { for (const service of services) service.close(); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
   try {
-    await service.connect();
+    await Promise.all(services.map(service => service.connect()));
     await Promise.race([runParentWorkerService({
-      database: service.database,
+      database: services[0].database,
+      additionalDatabases: services.slice(1).map(service => service.database),
       apiKey: env.OPENAI_API_KEY,
       foodDescriptionProjectId: env.CASELINK_PARENT_FOOD_DESCRIPTION_OPENAI_PROJECT_ID,
       brokerOrigin,
       brokerSecret,
       supabaseOrigin,
       watch,
-      signal: service.signal,
+      signal: AbortSignal.any(services.map(service => service.signal)),
       protectedSnapSubmission: env.CASELINK_PARENT_SNAP_SENDER_ORIGIN || env.CASELINK_PARENT_SNAP_SENDER_SECRET
         ? createSnapProtectedSubmissionClient({ origin: env.CASELINK_PARENT_SNAP_SENDER_ORIGIN ?? "", secret: env.CASELINK_PARENT_SNAP_SENDER_SECRET ?? "" }) : undefined,
       protectedUtilityPreparation: env.CASELINK_PARENT_UTILITY_PREPARATION_ORIGIN || env.CASELINK_PARENT_UTILITY_PREPARATION_SECRET
@@ -43,13 +47,13 @@ export async function runParentSupportWorker(env: Record<string, string | undefi
               approved: true,
             }
           : undefined,
-    }), service.stopped]);
+    }), ...services.map(service => service.stopped)]);
     process.stdout.write(
       "The private support and assistant worker stopped. Only recorded receipts establish external delivery.\n",
     );
   } finally {
     process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop);
-    service.close();
+    stop();
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void runParentSupportWorker().catch(() => {

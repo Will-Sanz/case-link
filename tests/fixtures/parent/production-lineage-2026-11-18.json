@@ -862,6 +862,10 @@
     {
       "name": "20261119002547_parent_food_description_routing_gaps.sql",
       "sha256": "b454cbb9b925784355cc31a2a0c252d610fe67f296a0df8a8cc534bd802dd1f4"
+    },
+    {
+      "name": "20261224183000_parent_job_claim_order.sql",
+      "sha256": "c6acdac753346b11e0d22b005e37a96460c82223e81249c400926a48ef99d734"
     }
   ],
   "fixtureSql": {

@@ -370,7 +370,7 @@ async function readBytes(
 /** One claim, no ambient browser session, no general storage credentials, no invented partner transport. */
 export async function runOneParentJob(
   options: WorkerRuntimeOptions,
-): Promise<{ state: "idle" | "saved" | "failed"; reason?: string }> {
+): Promise<{ state: "idle" | "saved" | "failed"; reason?: string; usageComplete?: boolean }> {
   const db = options.database,
     fetcher = options.fetcher ?? fetch,
     now = options.now ?? (() => new Date());
@@ -1318,6 +1318,7 @@ export async function runOneParentJob(
           });
           otherRoutes = other.plan.routes; otherActions = other.requiredActions; retryDriver = false;
           result.modelCalls += other.modelCalls; result.inputTokens += other.inputTokens; result.outputTokens += other.outputTokens;
+          if (other.usageComplete === false) result.usageComplete = false;
           result.plan.model = other.plan.model ?? result.plan.model;
           if (other.nextRunAt && (!result.nextRunAt || Date.parse(other.nextRunAt) < Date.parse(result.nextRunAt))) {
             result.nextRunAt = other.nextRunAt; result.nextActor = other.nextActor; result.nextTrigger = other.nextTrigger;
@@ -1369,7 +1370,7 @@ export async function runOneParentJob(
         result.nextTrigger,
       ],
     );
-    return { state: "saved" };
+    return result.usageComplete === false ? { state: "saved", usageComplete: false } : { state: "saved" };
   } catch (error) {
     const reason =
       error instanceof DocumentProcessingError

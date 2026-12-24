@@ -21,12 +21,12 @@ function setup() {
 }
 describe("one reserved private food interpretation turn", () => {
   it("minimizes inputs, reserves before the single Responses call, validates source and records actual usage before commit", async () => {
-    const options = setup(); expect(await runOneFoodDescriptionTurn(options)).toBe(true);
+    const options = setup(); expect(await runOneFoodDescriptionTurn(options)).toBe("saved");
     expect(options.fetcher).toHaveBeenCalledTimes(1);
     const [url, init] = options.fetcher.mock.calls[0], body = JSON.parse(String(init!.body));
     expect(url).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.endpoint);
     expect(init?.method).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.method); expect(init?.redirect).toBe(FOOD_DESCRIPTION_EVALUATION_BINDING.transport.redirect); expect(init).toMatchObject({ redirect: "error", headers: expect.objectContaining({ "OpenAI-Project": "proj_synthetic" }) });
-    expect(body).toMatchObject({ model: "gpt-6.1-sol", service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" } });
+    expect(body).toMatchObject({ model: "gpt-6.2-sol", service_tier: "default", store: false, max_output_tokens: 1500, reasoning: { effort: "high" } });
     const { input: variableInput, ...fixedRequest } = body; expect(variableInput).toHaveLength(1);
     expect(fixedRequest).toEqual(FOOD_DESCRIPTION_EVALUATION_BINDING.request);
     expect(fixedRequest.instructions).toContain("An application described only as started is not evidence it was submitted.");
@@ -63,16 +63,21 @@ describe("one reserved private food interpretation turn", () => {
     });
     await runOneFoodDescriptionTurn({ ...options, apiKey: kind === "no key" ? undefined : options.apiKey }); expect(options.fetcher).not.toHaveBeenCalled();
   });
-  it.each(["timeout", "invalid result", "missing usage", "revoked after response"])("keeps charged %s unknown without a second dispatch or result", async kind => {
+  it.each(["timeout", "invalid result", "incomplete message", "missing usage", "revoked after response"])("keeps charged %s unknown without a second dispatch or result", async kind => {
     const options = setup();
     if (kind === "timeout") options.fetcher.mockRejectedValue(new Error("network unknown"));
     if (kind === "invalid result") options.fetcher.mockResolvedValue(response({ ...selection, permission: true }));
+    if (kind === "incomplete message") {
+      const data = await response().json();
+      data.output[0].status = "incomplete";
+      options.fetcher.mockResolvedValue(Response.json(data));
+    }
     if (kind === "missing usage") options.fetcher.mockResolvedValue(response(selection, null));
     if (kind === "revoked after response") {
       const original = options.database.query.getMockImplementation()!; let current = 0;
       options.database.query.mockImplementation(async sql => { if (sql.includes("food_description_current") && ++current === 2) throw new Error("42501"); return original(sql); });
     }
-    await runOneFoodDescriptionTurn(options); expect(options.fetcher).toHaveBeenCalledTimes(1);
+    expect(await runOneFoodDescriptionTurn(options)).toBe("failed"); expect(options.fetcher).toHaveBeenCalledTimes(1);
     expect(options.database.query.mock.calls.some(call => call[0].includes("finish_food_description"))).toBe(false);
     expect(options.database.query.mock.calls.some(call => call[0].includes("record_food_description_usage"))).toBe(true);
     expect(options.database.query).toHaveBeenLastCalledWith("select parent_private.parent_fail_food_description($1,$2,$3)", [draft, 1, lease]);
@@ -115,8 +120,8 @@ describe("one reserved private food interpretation turn", () => {
     expect(assertions.items.anyOf.map(branch => branch.properties.questionId.const)).toEqual(["foodForTwoDays", "benefitHistory", "existingIssue"]);
   });
   it("keeps expired or invalid catalog readiness distinct from an installed model key", async () => {
-    expect(foodDescriptionCatalogReady(now)).toBe(true); expect(foodDescriptionCatalogReady(new Date("2027-01-01T00:00:00Z"))).toBe(false);
-    const options = setup(); expect(await runOneFoodDescriptionTurn({ ...options, now: () => new Date("2027-01-01T00:00:00Z") })).toBe(false);
+    expect(foodDescriptionCatalogReady(now)).toBe(true); expect(foodDescriptionCatalogReady(new Date("2027-01-23T00:00:00Z"))).toBe(false);
+    const options = setup(); expect(await runOneFoodDescriptionTurn({ ...options, now: () => new Date("2027-01-23T00:00:00Z") })).toBe("idle");
     expect(options.database.query).not.toHaveBeenCalled(); expect(options.fetcher).not.toHaveBeenCalled();
   });
   it("does not fabricate free usage; cached/reasoning tokens are subsets, never added twice", () => {

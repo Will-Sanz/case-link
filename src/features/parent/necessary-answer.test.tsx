@@ -135,7 +135,7 @@ describe("necessary personal input", () => {
     vi.stubGlobal("fetch", withSupportUpdateReceipts(fetch, request, { permission: true }));
     const
       { rerender } = render(
-        <PermissionEditor request={request} onChange={onChange} />,
+        <PermissionEditor request={request} reviewedProgramIds={request.mandate.recipientIds} onChange={onChange} />,
       );
     fireEvent.click(
       screen.getByRole("button", { name: "Change or renew permission" }),
@@ -145,6 +145,7 @@ describe("necessary personal input", () => {
     );
     rerender(
       <PermissionEditor
+        reviewedProgramIds={request.mandate.recipientIds}
         request={{ ...request, version: 2 }}
         onChange={onChange}
       />,

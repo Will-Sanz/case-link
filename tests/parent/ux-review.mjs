@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { verifyPublicServices } from "./public-services.mjs";
+import * as household from "../../scripts/parent-household-rehearsal.ts";
 import * as fixtures from "../../src/lib/parent/test-fixtures.ts";
 import * as planning from "../../src/lib/parent/planning.ts";
 const { fixtureRequest, fixtureIntake, fixtureMandate, fixtureNow } =
@@ -63,7 +65,49 @@ const answeredConversation = {
 const browser = await chromium.launch({ headless: true }),
   results = [],
   deletionResults = [];
+async function capture(page, name, label, target) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  });
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  const file = `${directory}/${name}-${label}.png`;
+  // Chromium can stitch the offscreen fixed skip link into tall captures.
+  const captureStyle =
+    'a[href="#main-content"]:not(:focus) { visibility: hidden !important; }';
+  if (target) await target.screenshot({ path: file, style: captureStyle });
+  else
+    await page.screenshot({
+      path: file,
+      fullPage: true,
+      style: captureStyle,
+    });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  await page.waitForFunction(() => document.title.trim().length > 0);
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  results.push({
+    viewport: name,
+    state: label,
+    file,
+    overflow,
+    violations: axe.violations.map((item) => ({
+      id: item.id,
+      nodes: item.nodes.map((node) => node.target),
+    })),
+  });
+}
 try {
+  const blank = await (household.default ?? household).verifyHouseholdRehearsal(browser);
+  writeFileSync(directory + "/public-blank-household.png", blank, { mode: 0o600 });
+  await verifyPublicServices(browser, origin, capture);
   for (const [name, width, height] of [
     ["laptop", 1440, 1000],
     ["phone", 390, 844],
@@ -82,7 +126,7 @@ try {
       const url = new URL(route.request().url()),
         method = route.request().method();
       let status = 200,
-        body = { ok: true, request: activeRequest, progress: savedProgress };
+        body = { ok: true, request: activeRequest, progress: savedProgress, reviewedProgramIds: activeRequest.mandate.recipientIds };
       if (url.pathname === `/api/parent/requests/${request.id}` && method === "GET" && url.searchParams.has("updateKey")) {
         const key = url.searchParams.get("updateKey");
         assert.match(key, /^[0-9a-f-]{36}$/i);
@@ -123,6 +167,11 @@ try {
             { programId: "peco-cap", enabled: true, actions: ["submit"] },
           ],
         };
+      else if (url.pathname.endsWith("/food-assessment") && method === "POST") {
+        assert.deepEqual(route.request().postDataJSON().needs, ["food_now"]);
+        body = { ok: true, ownerId, candidates: [{ need: "food_now", reason: "immediate",
+          programs: [{ programId: "philly-food", actions: [] }] }] };
+      }
       else if (url.pathname.endsWith("/food-sites"))
         body = {
           ok: true,
@@ -246,45 +295,7 @@ try {
         body: JSON.stringify(body),
       });
     });
-    async function snapshot(label, target) {
-      await page.evaluate(() => document.fonts.ready);
-      await page.evaluate(() => {
-        if (document.activeElement instanceof HTMLElement)
-          document.activeElement.blur();
-        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-      });
-      await page.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
-      );
-      const file = `${directory}/${name}-${label}.png`;
-      // Chromium can stitch the offscreen fixed skip link into tall captures.
-      const captureStyle =
-        'a[href="#main-content"]:not(:focus) { visibility: hidden !important; }';
-      if (target) await target.screenshot({ path: file, style: captureStyle });
-      else
-        await page.screenshot({
-          path: file,
-          fullPage: true,
-          style: captureStyle,
-        });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      await page.waitForFunction(() => document.title.trim().length > 0);
-      const axe = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-        .analyze();
-      results.push({
-        viewport: name,
-        state: label,
-        file,
-        overflow,
-        violations: axe.violations.map((item) => ({
-          id: item.id,
-          nodes: item.nodes.map((node) => node.target),
-        })),
-      });
-    }
+    const snapshot = (label, target) => capture(page, name, label, target);
     await page.goto(origin, { waitUntil: "networkidle" });
     await page.keyboard.press("Tab");
     assert.equal(
@@ -323,6 +334,7 @@ try {
     assert.ok(zipBox && zipBox.height >= 48, "The ZIP field must have a usable target height.");
     await snapshot("details");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("checkbox", { name: /^I authorize research and preparation only/ }).waitFor();
     await snapshot("permission-review");
     await page.goto(`${origin}/support/${request.id}`, {
       waitUntil: "networkidle",

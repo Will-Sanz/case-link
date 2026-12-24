@@ -17,6 +17,7 @@ import { PECO_APPLICATION_NOTICE_VERSION } from "@/lib/parent/peco-application-f
 import { PGW_APPLICATION_NOTICE_VERSION } from "@/lib/parent/pgw-application-fields";
 import { WATER_APPLICATION_NOTICE_VERSION } from "@/lib/parent/water-application-fields";
 import { POST } from "./route";
+import { fixtureFormTime } from "@/lib/parent/form-test-clock";
 import { AuthenticationRequiredError } from "@/lib/auth/session-errors";
 import { familyProfileLeaves, familyProfileSourceSchema } from "@/lib/parent/family-profile";
 import { projectFamilyProfileApplication } from "@/lib/parent/family-profile-application";
@@ -43,13 +44,34 @@ beforeEach(() => {
 });
 
 describe("existing request creation and atomic SNAP variant", () => {
+  it.each([
+    ["2026-12-23T00:00:00Z", ["snap-pa", "uesf-benefits"]],
+    ["2027-01-22T00:00:00.001Z", ["snap-pa"]],
+  ] as const)("refuses stale or unverified recipients before any start RPC at %s", async (issuedAt, recipients) => {
+    mocks.window.mockResolvedValue({ issuedAt });
+    const mandate = fixtureMandate({ recipientIds: [...recipients], expiresAt: new Date(Date.parse(issuedAt) + 86400000).toISOString() });
+    const value = { intake: fixtureIntake({ needs: ["snap_pending"] }), mandate };
+    expect((await POST(request(value))).status).toBe(400);
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.description).not.toHaveBeenCalled();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+  it("accepts a December request naming only a reviewed program", async () => {
+    mocks.window.mockResolvedValue({ issuedAt: "2026-12-23T00:00:00Z" });
+    const value = { intake: fixtureIntake({ needs: ["snap_pending"] }),
+      mandate: fixtureMandate({ recipientIds: ["snap-pa"], expiresAt: "2027-01-10T00:00:00Z" }) };
+    expect((await POST(request(value))).status).toBe(201);
+    expect(mocks.start).toHaveBeenCalledExactlyOnceWith(value.intake, value.mandate, key);
+  });
   it("can return403 after the atomic start succeeded when the following owned progress read is denied", async () => {
     mocks.getProgress.mockRejectedValueOnce(new Error("This request is unavailable, or its permission has changed."));
     expect((await POST(request(snap()))).status).toBe(403);
     expect(mocks.startSnap).toHaveBeenCalledOnce();expect(mocks.get).toHaveBeenCalledWith(fixtureRequest().id);
   });
   it("forwards independent routing metadata with private SNAP without relabeling the applicant home ZIP", async () => {
-    const value = { ...snap(), intake: fixtureIntake({ needs: ["food_now", "snap_new"], zip: "19129" }), mandate: fixtureMandate({ recipientIds: ["share-community-fridge-19129", "snap-pa"] }),
+    mocks.window.mockResolvedValue({ issuedAt: fixtureFormTime, snapApplication: { collectionEnabled: true, noticeVersion: SNAP_APPLICATION_NOTICE_VERSION } });
+    const value = { ...snap(), intake: fixtureIntake({ needs: ["food_now", "snap_new"], zip: "19129" }),
+      mandate: fixtureMandate({ recipientIds: ["share-community-fridge-19129", "snap-pa"], expiresAt: "2026-12-10T12:00:00Z" }),
       reusedZip: { sourceRequestId: fixtureRequest().id, sourceVersion: 2 }, documentTemplateId: SNAP_ES_TEMPLATE_ID };
     expect((await POST(request(value))).status).toBe(201);
     expect(mocks.startSnap).toHaveBeenCalledExactlyOnceWith(value.intake, value.mandate, value.details, value.noticeVersion, key, undefined, SNAP_ES_TEMPLATE_ID, value.reusedZip);

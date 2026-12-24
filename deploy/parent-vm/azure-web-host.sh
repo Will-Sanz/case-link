@@ -16,9 +16,11 @@ test "$(stat -c '%U:%a' "$profile")" = caselink-web:600
 systemctl show "$unit" --property=ExecStart --value | python3 -c 'import re,sys; a=re.search(r"argv\[\]=([^;]+)",sys.stdin.read()); assert a and a.group(1).split() == ["/usr/bin/node","--import","tsx","scripts/parent-hosted-services.ts","/etc/caselink/web/profile.json"]'
 
 matches_build() {
-  local build=$1 body
+  local build=$1 body marker
+  [[ "$build" =~ ^[a-zA-Z0-9_-]{1,80}$ ]] || return 1
+  marker='\"b\":\"'"$build"'\"'
   curl -fsS --max-time 3 http://127.0.0.1:3100/api/health >/dev/null &&
-    body=$(curl -fsS --max-time 5 "$origin/get-support?release=$build") && [[ "$body" == *"$build"* ]]
+    body=$(curl -fsS --max-time 5 "$origin/get-support?check=$command_id") && [[ "$body" == *"$marker"* ]]
 }
 
 healthy_build() {
@@ -45,9 +47,35 @@ release="$releases/$sha-www-$release_id"
 exec 9>/run/lock/caselink-web-release.lock
 flock -n 9
 
+other_state() {
+  systemctl show caselink-parent@{frontdoor,broker,review,worker,sender}.service --property=Id,WorkingDirectory,ActiveState,MainPID || return
+  systemctl show caddy.service caselink-parent-retention.timer caselink-parent-ordinary-retention.timer --property=Id,ActiveState,UnitFileState || return
+  sha256sum /etc/caddy/Caddyfile || return
+  find /etc/caselink -maxdepth 2 -name profile.json -type f -print0 | sort -z | xargs -0 sha256sum
+}
+
+# The root-owned stage pins both builds and the non-web service state throughout cutover and recovery.
+release_pair() { printf '%s\n' "$sha" "$release_id" "$previous" "$old_build" "$new_build"; }
+verify_stage() {
+  release_pair | cmp -s - "$stage/release-pair" || return
+  other_state > "$stage/current-services" || return
+  if cmp -s "$stage/before-services" "$stage/current-services"; then return 0; fi
+  # A restarted process vetoes activation but cannot strand the failed web build.
+  [ "${1:-}" = restore ] || return 1
+  local snapshot
+  for snapshot in before-services current-services; do
+    sed -E 's/^MainPID=[0-9]+$/MainPID=/' "$stage/$snapshot" > "$stage/$snapshot.stable" || return
+  done
+  cmp -s "$stage/before-services.stable" "$stage/current-services.stable" || return
+  printf 'Non-web PID changed during release. Restoring the previous web build.\n' >&2
+}
+old_build=$(build_of "$previous")
+test "$old_build" = "$expected_old_build"
+
 if [ "$operation" = stage ]; then
   test "$(active_release)" = "$previous"
   mkdir -m 0700 "$stage"
+  other_state > "$stage/before-services"
   sha256sum "$profile" > "$stage/profile.sha256"
   curl -fsSL --retry 2 --max-time 90 "https://raw.githubusercontent.com/Will-Sanz/case-link/$sha/deploy/parent-vm/package-release.py" -o "$stage/packer.py"
   printf '%s  %s\n' "$packer_sha" "$stage/packer.py" | sha256sum -c --status
@@ -112,15 +140,17 @@ for row in manifest['files']:
         assert hashlib.file_digest(source, 'sha256').hexdigest() == row['sha256'], row['path']
 assert json.loads((root / 'tmp/parent-hosted-build.json').read_bytes())['buildId'] == sys.argv[3]
 VERIFY_SOURCE
+  [[ "$new_build" =~ ^[a-zA-Z0-9_-]{1,80}$ && "$new_build" != "$old_build" ]]
+  release_pair > "$stage/release-pair"
   printf 'CASELINK %s %s\n' "$command_id" "$new_build"
   exit 0
 fi
 
-old_build=$(build_of "$previous")
 new_build=$(build_of "$release")
 dropdir=/etc/systemd/system/caselink-parent@web.service.d
 restore() {
   local current dropin reload=0
+  verify_stage restore || return
   current=$(active_release) || return
   [[ "$current" == "$previous" || "$current" == "$release" ]] || return 1
   if [ -f "$stage/dropin-path" ]; then
@@ -146,7 +176,7 @@ restore() {
 }
 if [ "$operation" = reconcile ]; then
   current=$(active_release)
-  if [ "$current" = "$release" ] && test -f "$stage/activated" && test "$(cat "$stage/activated")" = "$new_build" && healthy_build "$new_build"; then
+  if verify_stage && [ "$current" = "$release" ] && test -f "$stage/activated" && test "$(cat "$stage/activated")" = "$new_build" && healthy_build "$new_build"; then
     printf 'CASELINK %s activated %s\n' "$command_id" "$new_build"
   elif restore; then
     printf 'CASELINK %s previous %s\n' "$command_id" "$old_build"
@@ -162,15 +192,9 @@ if [ "$operation" = rollback ]; then
 fi
 
 test "$operation" = activate
+verify_stage
 test "$(active_release)" = "$previous"
 sha256sum -c --status "$stage/profile.sha256"
-other_state() {
-  systemctl show caselink-parent@{frontdoor,broker,review,worker,sender}.service --property=Id,WorkingDirectory,ActiveState,MainPID
-  systemctl show caddy.service caselink-parent-retention.timer caselink-parent-ordinary-retention.timer --property=Id,ActiveState,UnitFileState
-  sha256sum /etc/caddy/Caddyfile
-  find /etc/caselink -maxdepth 2 -name profile.json -type f -print0 | sort -z | xargs -0 sha256sum
-}
-other_state > "$stage/before-services"
 override="$dropdir/zzzzzzzzz-www-$(date -u +%Y%m%d%H%M%S)-$release_id.conf"
 test ! -e "$override"
 printf '%s\n' "$override" > "$stage/dropin-path"
@@ -192,8 +216,7 @@ systemctl daemon-reload
 test "$(active_release)" = "$release"
 systemctl restart "$unit"
 healthy_build "$new_build"
-other_state > "$stage/after-services"
-cmp -- "$stage/before-services" "$stage/after-services"
+verify_stage
 printf '%s\n' "$new_build" > "$stage/activated"
 trap - EXIT
 printf 'CASELINK %s %s\n' "$command_id" "$new_build"

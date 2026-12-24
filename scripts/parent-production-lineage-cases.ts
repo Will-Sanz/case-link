@@ -1,3 +1,4 @@
+import { expectedShareQuery } from "../src/lib/parent/test-fixtures";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,11 +8,31 @@ import { runOneParentJob, type WorkerDatabase } from "../src/lib/parent/worker-r
 import { foodAccessPlanSchema, foodAccessReportSchema } from "../src/lib/parent/food-access";
 import { foodAccessAlternativesSchema } from "../src/lib/parent/food-access-alternatives";
 import type { SupportRequest } from "../src/lib/parent/domain";
-import { applyPendingProductionSources, lineageHash, loadProductionLineage } from "./parent-production-lineage";
+import { shiftFixtureSnapSql } from "./parent-snap-fixture-window.mjs";
+import { applyPendingProductionSources, assertObservedProductionSchema, lineageHash, loadProductionLineage } from "./parent-production-lineage";
 
 export async function assertNativeLineageVault(db:WorkerDatabase){
   assert.equal((await db.query("select exists(select 1 from pg_extension where extname='supabase_vault') and to_regclass('vault.decrypted_secrets') is not null value")).rows[0]?.value,true,"Native rehearsal requires its real local Vault extension and view");
   assert.equal((await db.query("select p.pronargs-p.pronargdefaults=1 and p.proargtypes[0]='text'::regtype and p.prorettype='uuid'::regtype and not p.proretset value from pg_proc p where p.oid=to_regprocedure('vault.create_secret(text,text,text,uuid)')")).rows[0]?.value,true,"Native rehearsal requires the supported one-text-argument Vault call");
+}
+
+// Native leases must run on a real, advancing clock. Change only the dated
+// SNAP window in this disposable database, never the inspected migration SQL.
+export async function stageLineageFormWindow(db: WorkerDatabase) {
+  const target = await db.query(`select current_database() ~ '^caselink_parent_lineage_[a-f0-9]{32}$'
+    and to_regclass('lineage_fixture.migration_history') is not null as owned`);
+  assert.equal(target.rows[0].owned, true, "Requires the disposable lineage database");
+  const { rows } = await db.query(`select pg_get_functiondef(p.oid) as definition
+    from pg_proc p where pg_get_userbyid(p.proowner) = 'postgres' and p.oid in (
+      'parent_private.snap_details_collection_enabled()'::regprocedure,
+      'parent_private.snap_direct_acquisition_authority(uuid,uuid,integer,uuid,text)'::regprocedure,
+      'parent_private.snap_final_packet_authority(uuid,uuid,integer,uuid,text)'::regprocedure,
+      to_regprocedure('parent_private.snap_protected_source_until(jsonb)'))`);
+  assert.ok(rows.length === 3 || rows.length === 4, "Missing SNAP fixture date guards");
+  for (const { definition } of rows) await db.query(shiftFixtureSnapSql(String(definition)));
+  return async () => {
+    for (const { definition } of rows) await db.query(String(definition));
+  };
 }
 
 /** All identities/records below are created here; fake non-PDF packet bytes prove SQL authority only. */
@@ -40,6 +61,7 @@ export async function rehearseParentProductionUpgrade(db:WorkerDatabase,options:
     model_call_limit=1,model_budget_started_at=clock_timestamp()`,[SNAP_APPLICATION_NOTICE_VERSION]);
   assert.equal(await value("select parent_private.reserve_model_capacity() value"),true); // One synthetic spent reservation exhausts this fixture's existing budget.
   for(const [id,sid]of actors){await db.query("insert into auth.users(id,email,email_confirmed_at,created_at) values($1,$2,now(),now())",[id,`${id}@example.invalid`]);await db.query("insert into auth.sessions(id,user_id,created_at,updated_at,not_after) values($1,$2,now(),now(),now()+interval '1 day')",[sid,id]);await call("authenticated","select public.parent_ensure_account()",[],id);}
+  const restoreBaseline = options.embedded ? undefined : await stageLineageFormWindow(db);
   const start=async(intake:unknown,mandate:unknown,key=randomUUID())=>String((await parent("select public.parent_start_request($1,$2,$3) id",[JSON.stringify(intake),JSON.stringify(mandate),key])).rows[0].id);
   const mandate=(overrides:Parameters<typeof fixtureMandate>[0]={})=>fixtureMandate({expiresAt:new Date(Date.now()+86400000).toISOString(),...overrides});
   const ordinary=await start(fixtureIntake({needs:["snap_pending"],utilityProviders:[]}),mandate({recipientIds:["uesf-benefits"]}));
@@ -71,7 +93,12 @@ export async function rehearseParentProductionUpgrade(db:WorkerDatabase,options:
   const oldCapabilities=await value("select jsonb_agg(to_jsonb(c) order by c.program_id,c.action) value from parent_private.provider_capabilities c") as Record<string,unknown>[];
   const login=async()=>value("select jsonb_build_object('login',rolcanlogin,'limit',rolconnlimit,'validUntil',rolvaliduntil::text,'membership',pg_has_role('caselink_lineage_worker_fixture','parent_worker','member')) value from pg_roles where rolname='caselink_lineage_worker_fixture'");
   const oldLogin=await login();
+  if (restoreBaseline) {
+    await restoreBaseline();
+    await assertObservedProductionSchema(db, lineage);
+  }
   const applied=await applyPendingProductionSources(db,lineage);
+  const restoreUpgraded = options.embedded ? undefined : await stageLineageFormWindow(db);
   for(const [table,id,key]of [["public.parent_requests",original,"request"],["public.parent_snap_application_details",snapshot,"snapshot"],["parent_private.snap_final_packets",packet,"packet"],["public.parent_operations",operation,"operation"],["public.parent_documents",String(document.id),"document"],["public.parent_jobs",oldClaim.jobId,"job"]]as const){
     const after=await row(table,id);for(const [field,before]of Object.entries(preserved[key]))assert.deepEqual(after[field],before,`Upgrade changed original ${key}.${field}`);
   }
@@ -119,8 +146,8 @@ export async function rehearseParentProductionUpgrade(db:WorkerDatabase,options:
   let external=0,publicQueries=0,unexpectedPublicReads=0;
   const forbidden=async()=>{external++;throw new Error("No external model/provider/Storage action is permitted");};
   const source={objectid:122,site_name:"Share Community Fridge",address:"2901 W Hunting Park Ave",zip_code:"19129",status:"Active",category_type:"Food Site"};
-  const cityRequest=(input:RequestInfo|URL,init?:RequestInit)=>{try{const url=new URL(String(input));assert.equal(url.origin,"https://services.arcgis.com");assert.ok(url.pathname.endsWith("/FeatureServer/0/query"));assert.equal(url.username+url.password+url.hash,"");assert.equal(init?.method??"GET","GET");assert.ok(!init?.body);assert.equal(new Headers(init?.headers).has("authorization"),false);assert.equal(url.searchParams.get("f"),"json");assert.equal(url.searchParams.get("returnGeometry"),"false");assert.ok(["objectid=122","zip_code='19129' AND status='Active'"].includes(url.searchParams.get("where")??""));return url;}catch(error){unexpectedPublicReads++;throw error;}};
-  const fetcher:typeof fetch=async(input,init)=>{const url=cityRequest(input,init);publicQueries++;if(url.searchParams.get("where")==="objectid=122")return Response.json({features:[{attributes:source}]});return Response.json({features:[{attributes:source},{attributes:{...source,objectid:148,site_name:"Synthetic public pantry",address:"10 Synthetic Street"}},{attributes:{...source,objectid:149,status:"Inactive"}},{attributes:{...source,objectid:150,category_type:"School Meal Site"}}]});};
+  const cityRequest=(input:RequestInfo|URL,init?:RequestInit)=>{try{const url=new URL(String(input));assert.equal(url.origin,"https://services.arcgis.com");assert.ok(url.pathname.endsWith("/FeatureServer/0/query"));assert.equal(url.username+url.password+url.hash,"");assert.equal(init?.method??"GET","GET");assert.ok(!init?.body);assert.equal(new Headers(init?.headers).has("authorization"),false);assert.equal(url.searchParams.get("f"),"json");assert.equal(url.searchParams.get("returnGeometry"),"false");assert.ok([expectedShareQuery,"zip_code='19129' AND status='Active'"].includes(url.searchParams.get("where")??""));return url;}catch(error){unexpectedPublicReads++;throw error;}};
+  const fetcher:typeof fetch=async(input,init)=>{const url=cityRequest(input,init);publicQueries++;if(url.searchParams.get("where")===expectedShareQuery)return Response.json({features:[{attributes:source}]});return Response.json({features:[{attributes:source},{attributes:{...source,objectid:148,site_name:"Synthetic public pantry",address:"10 Synthetic Street"}},{attributes:{...source,objectid:149,status:"Inactive"}},{attributes:{...source,objectid:150,category_type:"School Meal Site"}}]});};
   const work=(protectedReady=false)=>runOneParentJob({database:{query:(sql,args)=>call("parent_worker",sql,args)},continuationOnly:true,brokerOrigin:"http://127.0.0.1:3310",brokerSecret:"synthetic-lineage-no-real-secret-32chars",supabaseOrigin:"http://127.0.0.1:55321",fetcher,coordinate:forbidden,...(protectedReady?{protectedSnapSubmission:{execute:forbidden,reconcile:forbidden}}:{})});
   assert.deepEqual(await work(true),{state:"saved"});assert.ok((await request(original)).required_actions.some(action=>action.field==="snap_final_submit"));
   assert.deepEqual(await row("public.parent_operations",operation),preserved.operation);
@@ -184,12 +211,13 @@ export async function rehearseParentProductionUpgrade(db:WorkerDatabase,options:
   const revoked=await start(fixtureIntake({needs:["food_now"],zip:"19129",utilityProviders:[]}),mandate({mode:"prepare_only",recipientIds:["share-community-fridge-19129"],allowedActions:["research","prepare"],allowedData:["household"]}));
   let started!:()=>void,release!:()=>void;const reading=new Promise<void>(resolve=>{started=resolve;}),held=new Promise<void>(resolve=>{release=resolve;});
   const pending=runOneParentJob({database:{query:(sql,args)=>call("parent_worker",sql,args)},continuationOnly:true,brokerOrigin:"http://127.0.0.1:3310",brokerSecret:"synthetic-lineage-no-real-secret-32chars",supabaseOrigin:"http://127.0.0.1:55321",coordinate:forbidden,
-    fetcher:async(input,init)=>{const url=cityRequest(input,init);assert.equal(url.searchParams.get("where"),"objectid=122");publicQueries++;started();await held;return Response.json({features:[{attributes:source}]});}});
+    fetcher:async(input,init)=>{const url=cityRequest(input,init);assert.equal(url.searchParams.get("where"),expectedShareQuery);publicQueries++;started();await held;return Response.json({features:[{attributes:source}]});}});
   try{await Promise.race([reading,pending.then(()=>{throw new Error("The worker ended before its owned public read");})]);if(options.peer)assert.equal((await call("parent_worker","select parent_private.parent_claim_job(15,true,false,true) value",[],owner,options.peer)).rows[0].value,null);await parent("select public.parent_control_request($1,'cancel')",[revoked]);}finally{release();}
   assert.deepEqual(await pending,{state:"failed",reason:"execution_error"});assert.equal((await request(revoked)).status,"cancelled");assert.equal((await request(revoked)).plan,null);
   await start(fixtureIntake({needs:["food_now"],zip:"19129",utilityProviders:[]}),mandate({mode:"prepare_only",recipientIds:["share-community-fridge-19129"],allowedActions:["research","prepare"],allowedData:["household"]}));
   const beforeOffboarding=publicQueries;await db.query("update public.parent_accounts set status='deletion_requested' where id=$1",[owner]);try{assert.deepEqual(await work(),{state:"idle"});assert.equal(publicQueries,beforeOffboarding);}finally{await db.query("update public.parent_accounts set status='active' where id=$1",[owner]);}
   assert.equal((await db.query("select count(*)::int n from parent_private.model_call_reservations")).rows[0].n,1);assert.equal((await db.query("select count(*)::int n from parent_private.ai_calls")).rows[0].n,0);assert.equal(external,0);assert.equal(unexpectedPublicReads,0);
-  return {appliedMigrations:applied,observedFunctions:25,ongoingInfinityPreserved:true,newPurposesRemainClosed:true,preSubmitReviewWithoutDispatch:true,deliveryUnknownReconciledWithoutResend:true,oldPacketAndDocumentPreserved:true,routingAndHistoricalReceipts:true,publicDirectoryAndMixedIsolation:true,unknownDescriptionsResolved:true,descriptionRoutingReadOnly:true,exactUpdateReceipts:true,cancellation:true,
+  await restoreUpgraded?.();
+  return {appliedMigrations:applied,syntheticSnapWindow:!options.embedded,observedFunctions:25,ongoingInfinityPreserved:true,newPurposesRemainClosed:true,preSubmitReviewWithoutDispatch:true,deliveryUnknownReconciledWithoutResend:true,oldPacketAndDocumentPreserved:true,routingAndHistoricalReceipts:true,publicDirectoryAndMixedIsolation:true,unknownDescriptionsResolved:true,descriptionRoutingReadOnly:true,exactUpdateReceipts:true,cancellation:true,
     cancellationDuringSourceRead:true,accountRevocationBlocksClaim:true,nativeConcurrentLeaseExclusion:!!options.peer,nativeLeaseExpiry:!!options.peer,embeddedClockDoubles:options.embedded,modelCalls:0,providerCalls:0,publicQueries,limits:"Synthetic SQL/worker logic only; no HTTP Auth, real PDF/handwriting, provider transport, production change or family outcome."};
 }

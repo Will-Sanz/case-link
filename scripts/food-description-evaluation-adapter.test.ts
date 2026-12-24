@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildFoodDescriptionProjection, foodDescriptionInputSchema } from "../src/lib/parent/food-description";
 import { applyDescriptionEvaluationAnswers, descriptionEvaluationAdapterHash, descriptionEvaluationContext, descriptionEvaluationInput, descriptionEvaluationPlannedProjection, descriptionEvaluationPlan, loadDescriptionEvaluationCorpus } from "./food-description-evaluation-adapter";
@@ -5,6 +6,12 @@ import { FOOD_DESCRIPTION_EVALUATION_BINDING } from "../src/lib/parent/food-desc
 import { descriptionEvaluationHash } from "./food-description-evaluation-budget";
 const corpus = loadDescriptionEvaluationCorpus();
 describe("hash-pinned actual description DTO adapter, without model or network", () => {
+  it("keeps the reviewed bilingual expectations when updating the model and catalog", () => {
+    const previous = JSON.parse(readFileSync("tests/fixtures/parent/food-description-2026-11-18.v22-adapter.json", "utf8"));
+    const behavior = (plan: unknown) => JSON.stringify(plan, (key, value) =>
+      ["modelFingerprint", "catalogVersion", "requestSha256"].includes(key) ? undefined : value);
+    expect(behavior(descriptionEvaluationPlan(corpus))).toBe(behavior(previous));
+  });
   it("preserves the four explicit unknown-history corrections alongside separately reviewed food questions", () => {
     const rows = descriptionEvaluationPlan(corpus).cases;
     const changed = rows.filter(item => !item.id.startsWith("description-choice_and_scope-3-") && JSON.stringify(item.turns[0].archived.questionIds) !== JSON.stringify(item.turns[0].current.questionIds));

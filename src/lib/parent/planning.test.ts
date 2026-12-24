@@ -39,7 +39,7 @@ describe("reviewable synthetic journey corpus: every need in six conditions", ()
         const plan = buildSupportPlan(
           fixtureRequest({ intake, mandate }),
           scenario === "stale_source"
-            ? new Date("2027-01-01T12:00:00Z")
+            ? new Date("2027-01-23T12:00:00Z")
             : fixtureNow,
         );
         expect(plan.routes).toHaveLength(1);
@@ -124,7 +124,7 @@ describe("reviewable synthetic journey corpus: every need in six conditions", ()
   );
   it("keeps program-source review required when current ZIP is unavailable", () => {
     const request = fixtureRequest({ intake_need_scoped_fields: ["zip"] });
-    const plan = buildSupportPlan(request, new Date("2027-01-01T12:00:00Z"));
+    const plan = buildSupportPlan(request, new Date("2027-01-23T12:00:00Z"));
     expect(plan.routes.every((route) => route.state === "unresolved")).toBe(true);
     expect(plan.routes.every((route) => /current source review/.test(route.limitation ?? ""))).toBe(true);
   });

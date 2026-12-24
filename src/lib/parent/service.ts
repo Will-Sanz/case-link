@@ -187,6 +187,7 @@ export type ServiceResult = {
   modelCalls: number;
   inputTokens: number;
   outputTokens: number;
+  usageComplete?: boolean;
 };
 const utilityNeeds: SupportNeed[] = ["electricity", "gas", "water"];
 const fieldQuestions: Record<string, { title: string; explanation: string }> = {
@@ -819,7 +820,7 @@ export async function runSupportService(input: {
           addAction(route, "missing_fact", "What is your current household ZIP code?", "CaseLink uses a current ZIP to check its service area. Share's public fridge does not require household paperwork.", "parent", "zip");
           plan.routes[index] = route; continue;
         }
-        const city = await ports.foodAccessCityObservation?.() ?? { recordId: 122 as const, checkedAt: now.toISOString(), state: "unavailable" as const };
+        const city = await ports.foodAccessCityObservation?.() ?? { recordId: null, checkedAt: now.toISOString(), state: "unavailable" as const };
         const body = buildFoodAccessPlanBody({ requestId: request.id, requestVersion: request.version,
           generatedAt: new Date(Math.max(now.getTime(), Date.parse(city.checkedAt))).toISOString(),
           sourceReviewCurrent: programRoutingIssue(program, zip, now) === null, cityObservation: city });
@@ -1668,5 +1669,6 @@ export async function runSupportService(input: {
     modelCalls: coordinated.modelCalls,
     inputTokens: coordinated.inputTokens,
     outputTokens: coordinated.outputTokens,
+    usageComplete: coordinated.usageComplete,
   };
 }

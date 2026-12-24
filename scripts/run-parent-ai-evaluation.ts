@@ -18,6 +18,8 @@ async function main() {
     "tests/fixtures/parent-evaluation.ts",
     "scripts/parent-ai-evaluation.ts",
     "scripts/run-parent-ai-evaluation.ts",
+    "src/lib/parent/constants.ts",
+    "src/lib/parent/model-output.ts",
     "src/lib/parent/coordinator.ts",
     "src/lib/parent/service.ts",
     "src/lib/parent/policy.ts",

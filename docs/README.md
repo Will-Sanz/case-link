@@ -1,5 +1,7 @@
 # CaseLink documentation
 
+**December 23, 2026 candidate**  Start with the [public service MVP and browser rehearsal](verification/parent-public-mvp-2026-12-23.md). It covers the four family entry points, the updated models, and which outcomes remain unverified. Public self-service can advance while direct provider transactions stay closed.
+
 **Current product decision: October 27, 2026.** CaseLink is one parent-owned family-support service. R1 launches confirmed food access and one adult career-support booking lifecycle; R2 retains complete food/utility C-01; R3 expands across the original catalog. Existing parent foundations are implemented locally on `main`; the new routes and family release gates remain open. Preserve the school baseline, original identities and separate parent ownership. See [implementation progress](parent-support-progress.md) and [connected-account verification](verification/parent-connected-accounts.md) for exact tested evidence and time-bounded localhost approval.
 
 The latest revision freezes a staged launch direction without restarting engineering. It supersedes all-C-01-before-first-family-release while preserving full C-01 as R2, maximum useful AI independence, necessary participation only, privacy and polished family-facing behavior. Internal slices remain tests, not launches; a failed provider connection changes a route dependency rather than the product, Auth or theme. No current route becomes active merely from a plan.

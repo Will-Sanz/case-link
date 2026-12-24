@@ -19,8 +19,8 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ data: [partner], error: null });
 });
 describe("existing partner directory boundary", () => {
-  it("uses the parent-scoped directory RPC and distinguishes partnership from execution", async () => {
-    expect(await getParentPartnerDirectory()).toEqual([partner]);
+  it("reports original directory entries without claiming a current relationship", async () => {
+    expect(await getParentPartnerDirectory()).toEqual([{ ...partner, relationship: "directory" }]);
     expect(mocks.rpc).toHaveBeenCalledWith("parent_partner_directory");
     mocks.rpc.mockResolvedValue({ data: [], error: null });
     expect(await getParentPartnerDirectory()).toEqual([]);
@@ -45,7 +45,7 @@ describe("existing partner directory boundary", () => {
       error: { message: "private contact canary", code: "42501" },
     });
     await expect(getParentPartnerDirectory()).rejects.toThrow(
-      "Partner information is not available right now.",
+      "Program contacts are not available right now.",
     );
   });
 });

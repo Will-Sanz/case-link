@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { requireParentSession } from "./auth";
+import { requireParentSession, type ParentSession } from "./auth";
+import { storedIntakeSchema } from "./domain";
+import { getReviewedProgramsForNeeds } from "./programs";
 import { supportUpdateReceiptSchema, supportUpdateSchema, type SupportUpdate } from "./support-update";
 
 export class SupportUpdateRejectedError extends Error { constructor() { super("parent_invalid_input"); } }
@@ -11,11 +13,29 @@ function mutationError(code: string | undefined): never {
   throw new Error("This request is unavailable, or its permission has changed.");
 }
 
+export async function checkRenewalRecipients(id: string, version: number, recipients: string[], issuedAt: string | null, session?: ParentSession) {
+  if (!issuedAt) throw new Error("Authorization timing is temporarily unavailable.");
+  const { supabase } = session ?? await requireParentSession();
+  const { data, error } = await supabase.from("parent_requests").select("version,needs:intake->needs")
+    .eq("id", z.uuid().parse(id)).maybeSingle();
+  if (error) throw new Error("Program choices are temporarily unavailable.");
+  if (!data) mutationError("42501");
+  if (data.version !== version) mutationError("PT409");
+  const needs = storedIntakeSchema.shape.needs.safeParse(data.needs);
+  if (!needs.success) throw new Error("Program choices are temporarily unavailable.");
+  const reviewed = getReviewedProgramsForNeeds(needs.data, new Date(issuedAt));
+  if (recipients.some(id => !reviewed.some(program => program.id === id))) throw new SupportUpdateRejectedError();
+}
+
 export async function applySupportUpdate(id: string, key: string, input: SupportUpdate) {
   const value = supportUpdateSchema.parse(input);
-  const { supabase, user } = await requireParentSession();
-  // Structural validation only: an exact historical receipt must be checked before
-  // current expiry/mandate policy. The RPC applies those policies for NEW writes.
+  const session = await requireParentSession();
+  const { supabase, user } = session;
+  if (value.action === "replace_mandate") {
+    const { receipt, issuedAt } = await getSupportUpdateContext(id, key, session);
+    // Only the original RPC can verify a historical payload against its exact receipt.
+    if (!receipt) await checkRenewalRecipients(id, value.version, value.mandate.recipientIds, issuedAt, session);
+  }
   const { data, error } = await supabase.rpc("parent_apply_support_update", {
     p_request_id: z.uuid().parse(id), p_idempotency_key: z.uuid().parse(key), p_update: value,
   });
@@ -25,8 +45,8 @@ export async function applySupportUpdate(id: string, key: string, input: Support
   return { ownerId: user.id, receipt: receipt.data };
 }
 
-export async function getSupportUpdateContext(id: string, key: string) {
-  const { supabase, user } = await requireParentSession();
+export async function getSupportUpdateContext(id: string, key: string, session?: ParentSession) {
+  const { supabase, user } = session ?? await requireParentSession();
   const { data, error } = await supabase.from("parent_support_update_receipts")
     .select("id,idempotency_key,request_id,action,base_version,result_version,created_at")
     .eq("request_id", z.uuid().parse(id)).eq("idempotency_key", z.uuid().parse(key)).maybeSingle();

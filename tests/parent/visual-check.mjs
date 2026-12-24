@@ -139,7 +139,7 @@ try {
                     programIds: ["peco-cap"],
                     directoryUpdatedAt: fixtureNow.toISOString(),
                     sourceCheckedAt: "2026-10-26",
-                    relationship: "existing_partner",
+                    relationship: "directory",
                     execution: "not_connected",
                   },
                 ],
@@ -315,9 +315,13 @@ try {
             .getByRole("link", { name: "CaseLink home" })
             .boundingBox();
           const start = await page
-            .getByRole("link", { name: "Find support for my family" })
+            .getByRole("link", { name: "Food today", exact: true })
             .boundingBox();
+          const last = await page.getByRole("link", { name: "Job support", exact: true }).boundingBox();
           const panorama = await art.boundingBox();
+          assert.ok(start && last && last.x > start.x && last.y > start.y && last.y + last.height <= height,
+            "All four services must fit in the first desktop viewport.");
+          assert.ok(start && brand && Math.abs(start.x - brand.x) < 2, "Services align with the brand.");
           assert.ok(
             heading &&
               brand &&

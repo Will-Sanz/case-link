@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  publicResourceIsCurrent,
   getProgram,
   getProgramsForNeeds,
   programRoutingIssue,
@@ -57,5 +58,35 @@ describe("source review before current service-area facts are available", () => 
     expect(programRoutingIssue(program, undefined, fixtureNow)).toMatch(/current source review/);
     expect(programRoutingIssue({ ...program, sourceCheckedAt: "not-a-date" }, undefined, fixtureNow))
       .toMatch(/current source review/);
+  });
+});
+
+describe("dated public information reviews", () => {
+  const reviewed = new Date("2026-12-23T15:00:00Z");
+  it("limits public service details to their own verified month", () => {
+    expect(publicResourceIsCurrent(new Date("2026-12-22T23:59:59Z"))).toBe(false);
+    expect(publicResourceIsCurrent(reviewed)).toBe(true);
+    expect(publicResourceIsCurrent(new Date("2027-01-22T00:00:00.001Z"))).toBe(false);
+    expect(publicResourceIsCurrent(new Date(NaN))).toBe(false);
+  });
+
+  it.each(["philly-food", SHARE_FOOD_ACCESS_PROGRAM, "snap-pa", "wic-pa",
+    "uesf-utilities", "peco-cap", "pgw-crp", "pwd-tap"])("constrains %s to its reviewed source and window", id => {
+    const program = getProgram(id)!;
+    expect(programRoutingIssue(program, "19139", new Date("2026-12-21"))).toMatch(/current source review/);
+    expect(programRoutingIssue(program, "19139", reviewed)).toBeNull();
+    expect(programRoutingIssue(program, "19139", new Date("2027-01-20"))).toBeNull();
+    expect(programRoutingIssue(program, "19139", new Date("2027-01-22T00:00:00.001Z"))).toMatch(/current source review/);
+    expect(programRoutingIssue(program, "94103", reviewed)).toMatch(/Philadelphia/);
+    expect(programRoutingIssue({ ...program, sourceUrl: "https://example.org/" }, "19139", reviewed)).toMatch(/current source review/);
+    expect(program.execution).toBe("not_configured");
+  });
+
+  it("keeps unverified benefits navigation, invalid clocks and future or invalid reviews closed", () => {
+    const program = getProgram("uesf-benefits")!;
+    expect(programRoutingIssue(program, undefined, reviewed)).toMatch(/current source review/);
+    expect(programRoutingIssue(program, undefined, new Date(NaN))).toMatch(/current source review/);
+    expect(programRoutingIssue({ ...program, sourceCheckedAt: "2027-01-01" }, undefined, reviewed)).toMatch(/current source review/);
+    expect(programRoutingIssue({ ...program, sourceCheckedAt: "2026-11-31" }, undefined, reviewed)).toMatch(/current source review/);
   });
 });

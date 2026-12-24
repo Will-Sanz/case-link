@@ -32,6 +32,11 @@ describe("current report-bound public directory observations", () => {
       { sourceObservations: [{ id: 1, state: "closed" }, { id: 2, state: "closed" }, { id: 3, state: "delivery_only" }, { id: 4, state: "identity_conflict" }] }));
     expect(observation.sites.map(value => value.id)).toEqual([148]);
   });
+  it("does not suggest the same fridge after the City renumbers its listing", () => {
+    const fridge = site(86, { name: "Share Community Fridge", address: "2901 W Hunting Park Ave" });
+    const other = site(104, { name: "East Falls Community Fridge", address: "3507 Midvale Ave." });
+    expect(build(directory([fridge, other])).sites).toEqual([other]);
+  });
   it("keeps the existing first-three presentation bound and reports additional City results", () => {
     const observation = build(directory([1, 2, 3, 4].map(id => site(id))));
     expect(observation.sites.map(value => value.id)).toEqual([1, 2, 3]); expect(observation.moreSitesAvailable).toBe(true);

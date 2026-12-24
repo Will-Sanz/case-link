@@ -81,7 +81,7 @@ describe("current support-list progress", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response("closed", [])));
     await act(async () => { render(<ParentLocaleProvider initialLocale="es"><MySupport /></ParentLocaleProvider>); });
     expect(screen.getByRole("heading", { name: "Sus próximos pasos pueden empezar aquí" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Buscar apoyo para mi familia" }).getAttribute("href")).toBe("/get-support");
+    expect(screen.getByRole("link", { name: "Buscar apoyo para mi familia" }).getAttribute("href")).toBe("/");
   });
   it("does not restart a slow outstanding refresh on a visibility event before its deadline", async () => {
     let finish!: (value: ReturnType<typeof response>) => void;

@@ -107,6 +107,20 @@ describe("parent synthetic evaluation corpus", () => {
       "proj_synthetic_test",
     );
   });
+  it("keeps unknown and contradictory usage out of live totals and blocks further spend", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      status: "completed", output: [], usage: { input_tokens: 10, output_tokens: 4, total_tokens: 12 },
+    }));
+    const live = liveParentCoordinator({
+      key: "synthetic-test-key", project: "proj_synthetic_test", maxCalls: 5, ids: [PARENT_EVAL_CASES[0].id],
+    }, fetcher);
+    const result = await runParentEvalCase(PARENT_EVAL_CASES[0], live.coordinate);
+    expect(live.usage()).toEqual({ complete: false, inputTokens: 0, outputTokens: 0 });
+    expect(live.calls()).toBe(1);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.turns[0].usageComplete).toBe(false);
+    expect(summarizeParentEvaluation([result], "live", "synthetic", live.calls()).tokenUsageComplete).toBe(false);
+  });
   it("never calls deterministic evidence a human-reviewed model-quality pass", () => {
     const summary = summarizeParentEvaluation(
       [],

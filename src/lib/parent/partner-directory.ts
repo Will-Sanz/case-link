@@ -17,7 +17,8 @@ export const parentPartnerSchema = z
       .max(2),
     directoryUpdatedAt: z.iso.datetime({ offset: true }),
     sourceCheckedAt: z.iso.date(),
-    relationship: z.literal("existing_partner"),
+    // Historical directory labels are not evidence of an operating agreement.
+    relationship: z.literal("existing_partner").transform(() => "directory" as const),
     execution: z.literal("not_connected"),
   })
   .strict();
@@ -26,6 +27,6 @@ export type ParentPartner = z.infer<typeof parentPartnerSchema>;
 export async function getParentPartnerDirectory(): Promise<ParentPartner[]> {
   const { supabase } = await requireParentSession();
   const { data, error } = await supabase.rpc("parent_partner_directory");
-  if (error) throw new Error("Partner information is not available right now.");
+  if (error) throw new Error("Program contacts are not available right now.");
   return z.array(parentPartnerSchema).max(4).parse(data);
 }

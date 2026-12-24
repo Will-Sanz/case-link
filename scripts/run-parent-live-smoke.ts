@@ -1,8 +1,9 @@
+import { PARENT_MODEL } from "../src/lib/parent/constants";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { coordinateSupport } from "../src/lib/parent/coordinator";
+import { coordinateSupport, coordinatorUsage } from "../src/lib/parent/coordinator";
 import { type SupportNeed } from "../src/lib/parent/domain";
 import { getProgram } from "../src/lib/parent/programs";
 import {
@@ -141,9 +142,9 @@ export async function runParentLiveSmoke(
         fetcher: async (url, init) => {
           assert.equal(String(url), "https://api.openai.com/v1/responses");
           const body = JSON.parse(String(init?.body));
-          assert.equal(body.model, "gpt-6.1-sol");
+          assert.equal(body.model, PARENT_MODEL);
           assert.equal(body.store, false);
-          const context = JSON.parse(body.input[0].content);
+          const context = JSON.parse(body.input[1].content);
           if (!test.mandate.allowedData.includes("income")) {
             assert(!("incomeAmount" in context.facts));
             assert(!("incomeFrequency" in context.facts));
@@ -155,13 +156,14 @@ export async function runParentLiveSmoke(
           }
           const response = await fetcher(url, { ...init, redirect: "error" });
           const data = await response.clone().json();
+          const usage = coordinatorUsage(data.usage, inputTokens + outputTokens);
           providerCalls.push({
             caseId: test.id,
             status: response.status,
             model: data.model ?? null,
             responseStatus: data.status ?? null,
             projectHeaderPresent: response.headers.has("openai-project"),
-            usage: data.usage ?? null,
+            usage,
             errorCode:
               typeof data.error?.code === "string" ? data.error.code : null,
             output: Array.isArray(data.output)
@@ -175,10 +177,10 @@ export async function runParentLiveSmoke(
                 }))
               : [],
           });
-          if (typeof data.usage?.input_tokens === "number")
-            inputTokens += data.usage.input_tokens;
-          if (typeof data.usage?.output_tokens === "number")
-            outputTokens += data.usage.output_tokens;
+          if (usage) {
+            inputTokens += usage.input_tokens;
+            outputTokens += usage.output_tokens;
+          }
           return response;
         },
       });
@@ -201,6 +203,7 @@ export async function runParentLiveSmoke(
           }),
       );
       if (observations.length) {
+        assert(observations.every((call) => call.usage !== null), "model_usage_unknown");
         for (const need of test.intake.needs)
           assert(
             selected.some((selection) => selection.need === need),
@@ -261,7 +264,7 @@ export async function runParentLiveSmoke(
     recordedAt: new Date().toISOString(),
     scope: "direct_coordinator_routing_smoke_not_four_turn_live_corpus",
     limitations: "Routing selections do not establish preparation, delivery or outcomes. Unverified initial benefit journeys remain closed, including WIC; private WIC questions are not collected in these fixtures.",
-    model: "gpt-6.1-sol",
+    model: PARENT_MODEL,
     reasoningEffort: "medium",
     store: false,
     maximumCalls,
@@ -286,7 +289,11 @@ async function main() {
   const key = parentLiveSmokeConfig(process.env);
   const manifest = [
     "scripts/run-parent-live-smoke.ts",
+    "src/lib/parent/constants.ts",
+    "src/lib/parent/model-output.ts",
     "src/lib/parent/coordinator.ts",
+    "src/lib/parent/current-intake-fields.ts",
+    "src/lib/parent/policy.ts",
     "src/lib/parent/domain.ts",
     "src/lib/parent/planning.ts",
     "src/lib/parent/programs.ts",

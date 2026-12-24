@@ -196,9 +196,12 @@ export function descriptionEvaluationPlan(corpus = loadDescriptionEvaluationCorp
     languageCounts: { en: 30, es: 30 }, modelFingerprint: FOOD_DESCRIPTION_FINGERPRINT, logicalNow: DESCRIPTION_EVALUATION_NOW };
 }
 export function descriptionEvaluationAdapterHash() {
-  const plan=descriptionEvaluationPlan(),saved=JSON.parse(readFileSync("tests/fixtures/parent/food-description-2026-11-18.v22-adapter.json","utf8"));
-  if(descriptionEvaluationHash(saved)!==descriptionEvaluationHash(plan))throw new Error("description_evaluation_adapter_changed");
-  return descriptionEvaluationHash(plan);
+  // Pin the full reviewed plan without making a second 600 KB copy of v22.
+  // Only the catalog fingerprint and its 80 request hashes changed.
+  const digest = descriptionEvaluationHash(descriptionEvaluationPlan());
+  if (digest !== "50737009a6bfc0370861f3051582d137cbe068b4b242f1b9dfde636ba2ef876a")
+    throw new Error("description_evaluation_adapter_changed");
+  return digest;
 }
 
 export function applyDescriptionEvaluationAnswers(context: FoodDescriptionContext, supplied: unknown, confirmedAt=DESCRIPTION_EVALUATION_NOW): FoodDescriptionContext {

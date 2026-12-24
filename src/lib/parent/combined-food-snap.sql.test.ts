@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useFormFixtureClock } from "./form-test-clock";
 import { createParentSqlFixture } from "../../../scripts/parent-sql-fixture";
 import { SHARE_FOOD_ACCESS_PROGRAM } from "./food-access";
 import { buildSupportPlan } from "./planning";
@@ -12,10 +13,12 @@ import type { SupportRequest } from "./domain";
 
 const modulePath = process.env.CASELINK_PARENT_SQL_FIXTURE_MODULE;
 describe.skipIf(!modulePath)("combined public food and one SNAP journey through the real leased service", () => {
+  useFormFixtureClock();
   let fixture: Awaited<ReturnType<typeof createParentSqlFixture>>;
   const owner = randomUUID(), other = randomUUID(), sessions = new Map([owner, other].map(id => [id, randomUUID()]));
   const source = { objectid: 122, site_name: "Share Food Program Community Fridge & Pantry", address: "2901 W Hunting Park Ave", zip_code: "19129", status: "Active", category_type: "Community Fridge" };
   async function query(role: string, sql: string, values: unknown[] = [], user = owner) {
+    vi.advanceTimersByTime(1); // Preserve the order of separate parent and worker actions.
     await fixture.admin.query(`set role ${role}`);
     try {
       await fixture.admin.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ role, ...(role === "authenticated" ? { sub: user, session_id: sessions.get(user), amr: [{ method: "otp" }] } : {}) })]);
@@ -63,7 +66,7 @@ describe.skipIf(!modulePath)("combined public food and one SNAP journey through 
         if (url.searchParams.get("where") === "zip_code='19129' AND status='Active'") return Response.json({ features: [{ attributes: {
           ...source, objectid: 148, site_name: "Original City alternate", address: "3507 Original City address", category_type: "Food Site",
         } }] });
-        expect(url.searchParams.get("where")).toBe("objectid=122"); publicCalls++;
+        expect(url.searchParams.get("where")).toContain("UPPER(site_name)"); publicCalls++;
         await options.beforePublicReply?.();
         return Response.json({ features: [{ attributes: options.cityConflict ? { ...source,category_type:"School Meal Site" } : source }] });
       } });

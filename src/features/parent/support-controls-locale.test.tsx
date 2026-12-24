@@ -35,10 +35,42 @@ it('keeps full current selected captions connected to native controls without sa
   expect((frequency as HTMLSelectElement).value).toBe('biweekly'); expect((booking as HTMLSelectElement).value).toBe('weekday_morning'); expect(fetch).not.toHaveBeenCalled();
 });
 
+it('leaves unreviewed recipients out of a Spanish renewal draft without changing saved permission', async () => {
+  const request = current(), onChange = vi.fn();
+  request.mandate.recipientIds = ['uesf-benefits'];
+  const fetch = vi.fn().mockResolvedValueOnce(response({ authorization: { expiresAt: '2027-01-15T12:00:00Z' } })).mockResolvedValueOnce(response({ ok: true }));
+  vi.stubGlobal('fetch', withSupportUpdateReceipts(fetch, request, { permission: true }));
+  render(<ParentLocaleProvider initialLocale="es"><PermissionEditor request={request} reviewedProgramIds={['snap-pa']} onChange={onChange}/></ParentLocaleProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar o renovar el permiso' }));
+  expect(screen.queryByRole('checkbox', { name: /UESF/i })).toBeNull();
+  expect(screen.getByRole('status').textContent).toMatch(/no se incluirá.*UESF/i);
+  const snap = screen.getByRole('checkbox', { name: /SNAP/i }) as HTMLInputElement;
+  expect(snap.checked).toBe(false);
+  fireEvent.click(snap);
+  fireEvent.click(screen.getByLabelText(/Autorizo estos programas/));
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar el permiso actualizado' }));
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  expect(JSON.parse(fetch.mock.calls[1][1].body).mandate.recipientIds).toEqual(['snap-pa']);
+  expect(request.mandate.recipientIds).toEqual(['uesf-benefits']);
+});
+
+it('does not authorize a renewal when no program is current and leaves existing permission untouched', () => {
+  const request = current(), fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  render(<PermissionEditor request={request} reviewedProgramIds={[]} onChange={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Change or renew permission' }));
+  expect(screen.getByRole('status').textContent).toMatch(/still pause or cancel/);
+  expect(screen.getByRole('button', { name: 'Save updated permission' }).matches(':disabled')).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Keep existing permission' }));
+  expect(fetch).not.toHaveBeenCalled();
+  expect(request.mandate.recipientIds).toEqual(['snap-pa']);
+});
+
 it('shows exact Spanish permission and preserves original version, bounded server deadline and data choice', async () => {
   const request = current(), onChange = vi.fn(), expiresAt = '2026-11-20T12:00:00Z';
   const fetch = vi.fn().mockResolvedValueOnce(response({ authorization: { expiresAt } })).mockResolvedValueOnce(response({ ok: true })); vi.stubGlobal('fetch', withSupportUpdateReceipts(fetch, request, { permission: true }));
-  render(<ParentLocaleProvider initialLocale="es"><PermissionEditor request={request} onChange={onChange}/></ParentLocaleProvider>);
+  render(<ParentLocaleProvider initialLocale="es"><PermissionEditor request={request} reviewedProgramIds={['snap-pa']} onChange={onChange}/></ParentLocaleProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar o renovar el permiso' }));
   expect(screen.getByText(/La información ya entregada puede permanecer con su destinatario/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText('Documentos autorizados y datos extraídos'));

@@ -21,6 +21,21 @@ describe("buildSecurityHeaders", () => {
     expect(headers["Strict-Transport-Security"]).toContain("max-age=63072000");
   });
 
+  it("allows the four published scheduling paths only in the parent jobs document", async () => {
+    vi.stubEnv("CASELINK_PRODUCT", "parent");
+    try {
+      const rules = await nextConfig.headers!();
+      const job = rules.find(rule => rule.source === "/get-support");
+      expect(job?.has).toEqual([{ type: "query", key: "need", value: "jobs" }]);
+      const policy = job!.headers.find(header => header.key === "Content-Security-Policy")!.value;
+      const global = rules[0].headers.find(header => header.key === "Content-Security-Policy")!.value;
+      expect(global).not.toContain("calendly");
+      expect(policy.replaceAll(/ https:\/\/calendly\.com\/(wcl-1|sscl|ncl-1|nwcl)\//g, "")).toBe(global);
+      expect(policy.match(/calendly/g)).toHaveLength(4);
+      vi.stubEnv("CASELINK_PRODUCT", "school");
+      expect(JSON.stringify(await nextConfig.headers!())).not.toContain("calendly");
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("adds HSTS at runtime only for an enabled production deployment", () => {
     const productionHeaders = new Headers();
     applyRuntimeHsts(productionHeaders, { productionDeployment: true, enableHsts: true });

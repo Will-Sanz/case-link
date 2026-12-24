@@ -1,7 +1,7 @@
 "use client";
 import { useState, useImperativeHandle, type FormEvent, type Ref } from "react";
 import type { ServiceMandate, SupportRequest } from "@/lib/parent/domain";
-import { getProgramsForNeeds } from "@/lib/parent/programs";
+import { getProgram, getProgramsForNeeds, type SupportProgram } from "@/lib/parent/programs";
 import { useSupportUpdate } from "./use-support-update";
 import { SupportUpdateRecovery } from "./support-update-recovery";
 import { useParentLocale } from "./parent-locale";
@@ -18,20 +18,20 @@ export type PermissionEditorHandle = { open: () => void };
 function focusFirstField(form: HTMLFormElement | null) {
   form?.querySelector<HTMLInputElement>("input")?.focus();
 }
-export function PermissionEditor(props: { request: SupportRequest; onChange: () => void; ref?: Ref<PermissionEditorHandle> }) {
+type EditorProps = { request: SupportRequest; reviewedProgramIds: string[]; onChange: () => void; ref?: Ref<PermissionEditorHandle> };
+export function PermissionEditor(props: EditorProps) {
   return <PermissionEditorContent key={props.request.id} {...props}/>;
 }
 function PermissionEditorContent({
   request,
+  reviewedProgramIds,
   onChange,
   ref,
-}: {
-  request: SupportRequest;
-  onChange: () => void;
-  ref?: Ref<PermissionEditorHandle>;
-}) {
+}: EditorProps) {
   const { t, locale } = useParentLocale();
   const [editing, setEditing] = useState(false);
+  const [programs, setPrograms] = useState<SupportProgram[]>([]);
+  const [omitted, setOmitted] = useState<string[]>([]);
   const [draft, setDraft] = useState(request.mandate);
   const [version, setVersion] = useState(request.version);
   const [accepted, setAccepted] = useState(false);
@@ -44,23 +44,29 @@ function PermissionEditorContent({
     onChange();
   }, onChange);
   const pending = recovery.pending;
-  function open() {
-    if (recovery.locked) { setEditing(true); return; }
-    setDraft(request.mandate);
-    setVersion(request.version);
+  function beginDraft(current: SupportRequest) {
+    const choices = getProgramsForNeeds(current.intake.needs).filter(program => reviewedProgramIds.includes(program.id));
+    const recipientIds = current.mandate.recipientIds.filter(id => choices.some(program => program.id === id));
+    setPrograms(choices);
+    setOmitted(current.mandate.recipientIds.filter(id => !recipientIds.includes(id)));
+    setDraft({ ...current.mandate, recipientIds });
+    setVersion(current.version);
     setAccepted(false);
     setMessage("");
+  }
+  function open() {
+    if (!recovery.locked) beginDraft(request);
     setEditing(true);
   }
   useImperativeHandle(ref, () => ({ open }));
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!accepted || recovery.locked) return;
+    if (!accepted || recovery.locked || !draft.recipientIds.length) return;
     await recovery.save((expiresAt) => ({ action: "replace_mandate", version,
       mandate: { ...draft, expiresAt, maxRecipients: draft.recipientIds.length } }));
   }
   async function reviewLatest() {
-    await recovery.review(latest => { setDraft(latest.mandate); setVersion(latest.version); setAccepted(false); onChange(); });
+    await recovery.review(latest => { beginDraft(latest); onChange(); });
   }
   const toggleRecipient = (id: string) => {
     setDraft((value) => ({
@@ -104,8 +110,14 @@ function PermissionEditorContent({
             {t("Choose exactly who can receive information and what CaseLink can use. Removing permission stops new uses; information already delivered may remain with its recipient.")}</p>
           <fieldset className={styles.fieldset} disabled={recovery.locked}>
             <legend className={styles.legend}>{t("Named programs")}</legend>
+            {programs.length === 0 ? (
+              <p role="status">{t("No programs are available for renewal right now. Your saved permission is unchanged. You can still pause or cancel this request.")}</p>
+            ) : omitted.length > 0 && (
+              <p role="status">{t("The new permission will leave out programs we can’t verify for this request.")}{" "}
+                {omitted.map(id => t(getProgram(id)?.name ?? "Named program unavailable")).join(", ")}</p>
+            )}
             <div className={styles.choices}>
-              {getProgramsForNeeds(request.intake.needs).map((program) => (
+              {programs.map((program) => (
                 <label className={styles.choice} key={program.id}>
                   <input
                     type="checkbox"
@@ -176,7 +188,7 @@ function PermissionEditorContent({
             <input
               type="checkbox"
               checked={accepted}
-              disabled={recovery.locked}
+              disabled={recovery.locked || !draft.recipientIds.length}
               onChange={(event) => setAccepted(event.target.checked)}
               required
             />

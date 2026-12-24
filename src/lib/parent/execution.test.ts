@@ -163,6 +163,17 @@ describe("execution side effect and receipts", () => {
       expect.objectContaining({ reference: "synthetic-receipt" }),
     );
   });
+  it("never replaces an acknowledged delivery if the database reply is lost", async () => {
+    const input = setup();
+    input.store.finish.mockRejectedValueOnce(new Error("commit reply lost"));
+    await expect(executeSupportOperation(input)).rejects.toThrow("commit reply lost");
+    expect(input.transport.execute).toHaveBeenCalledOnce();
+    expect(input.store.finish).toHaveBeenCalledExactlyOnceWith(
+      "synthetic-operation",
+      "agency_submitted",
+      expect.objectContaining({ reference: "synthetic-receipt" }),
+    );
+  });
   it("cannot send after revocation and treats uncertain delivery as reconciliation", async () => {
     const revoked = setup();
     await executeSupportOperation({ ...revoked, revoked: true });

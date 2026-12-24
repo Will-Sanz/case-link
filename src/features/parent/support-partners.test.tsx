@@ -45,8 +45,7 @@ it("shows only the actual original directory partners relevant to the named requ
     await screen.findByRole("link", { name: "Original PECO resource" }),
   ).toBeTruthy();
   expect(screen.queryByText("Unrelated water resource")).toBeNull();
-  expect(screen.getByText(/automated delivery not connected/)).toBeTruthy();
-  expect(
-    screen.getByText(/does not mean CaseLink has sent your information/),
-  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Program contacts" })).toBeTruthy();
+  expect(screen.queryByText(/partner/i)).toBeNull();
+  expect(screen.getByText(/Listing a program here doesn't send it your information/)).toBeTruthy();
 });
