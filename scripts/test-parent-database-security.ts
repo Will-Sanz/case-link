@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client, Pool, type PoolClient } from "pg";
 import { createParentSqlFixture } from "./parent-sql-fixture";
+import { runParentWorkerService } from "../src/lib/parent/worker-service";
 import type { ServiceMandate, SupportIntake } from "../src/lib/parent/domain";
 import { SNAP_APPLICATION_NOTICE_VERSION, WIC_APPLICATION_NOTICE_VERSION, WIC_SUBJECT_AUTHORITY_STATEMENT } from "../src/lib/parent/constants";
 import { SNAP_APPLICATION_SOURCE } from "../src/lib/parent/snap-application-fields";
@@ -403,6 +404,67 @@ async function main() {
     await admin.query(
       "update parent_private.processing_controls set enabled=true where singleton",
     );
+    if (!fixture && process.env.CASELINK_PARENT_TEST_QUEUE_LOAD === "1") {
+      // Only run in an empty disposable stack. These are real request starts
+      // and committed leases. No model or provider work runs inside this test.
+      assert.equal((await admin.query("select count(*)::int n from public.parent_jobs")).rows[0].n, 0);
+      const connections: PoolClient[] = [];
+      try {
+        for (let i = 0; i < 4; i++) {
+          const db = await pool.connect();
+          connections.push(db);
+          await db.query("begin");
+          await db.query("set local role parent_worker");
+        }
+        const options = { database: connections[0], brokerOrigin: "http://127.0.0.1:3310",
+          supabaseOrigin: "http://127.0.0.1:55321", brokerSecret: randomUUID() };
+        await assert.rejects(runParentWorkerService({ ...options, additionalDatabases: connections }), /up to four/);
+        await assert.rejects(runParentWorkerService({ ...options, additionalDatabases: [connections[0]] }), /separate/);
+        // No model credentials or queued jobs. Exercise real polling and health
+        // updates in four scoped sessions, with the health row owned by one.
+        await runParentWorkerService({ ...options, additionalDatabases: connections.slice(1) });
+      } finally {
+        for (const db of connections) { await db.query("rollback"); db.release(); }
+      }
+      const owners = Array.from({ length: 2000 }, () => randomUUID());
+      const ids = owners.map(() => randomUUID());
+      const requests = new Set<string>(), claimed = new Set<string>();
+      owners.forEach((owner, i) => sessions.set(owner, ids[i]));
+      const parallel = async (work: (i: number) => Promise<void>) => {
+        let cursor = 0;
+        const runs = await Promise.allSettled(Array.from({ length: 4 }, async () => {
+          while (cursor < owners.length) await work(cursor++);
+        }));
+        for (const result of runs) if (result.status === "rejected") throw result.reason;
+      };
+      try {
+        await admin.query(`insert into auth.users(id,email,email_confirmed_at,is_anonymous)
+          select u,u::text||'@example.test',now(),false from unnest($1::uuid[]) u`, [owners]);
+        await admin.query(`insert into auth.sessions(id,user_id,created_at,updated_at,not_after)
+          select s,u,now(),now(),now()+interval '1 hour' from unnest($1::uuid[],$2::uuid[]) as t(s,u)`, [ids, owners]);
+        const started = performance.now();
+        await parallel(async i => { requests.add(await start(owners[i])); });
+        assert.equal(requests.size, owners.length);
+        const queued = performance.now();
+        await parallel(async () => {
+          const job = await role("parent_worker", null, async db =>
+            (await db.query("select parent_private.parent_claim_job(300) job")).rows[0].job);
+          assert.ok(job && requests.has(job.request.id), "Unexpected or missing job");
+          assert.ok(!claimed.has(job.request.id), "Duplicate lease");
+          claimed.add(job.request.id);
+        });
+        const finished = performance.now();
+        assert.equal(claimed.size, requests.size);
+        assert.equal((await admin.query(`select count(*)::int n from public.parent_jobs
+          where state='leased' and attempts=1 and lease_until>now()`)).rows[0].n, owners.length);
+        console.log(JSON.stringify({ queueLoad: owners.length, consumers: 4, uniqueClaims: claimed.size,
+          startMs: Math.round(queued - started), claimMs: Math.round(finished - queued) }));
+      } finally {
+        await admin.query("delete from auth.users where id=any($1::uuid[])", [owners]);
+        for (const owner of owners) sessions.delete(owner);
+      }
+      assert.equal((await admin.query("select count(*)::int n from public.parent_jobs")).rows[0].n, 0);
+    }
     const key = randomUUID(),
       requestA = await start(ownerA, key),
       requestB = await start(ownerB);

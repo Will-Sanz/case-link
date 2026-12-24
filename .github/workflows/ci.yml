@@ -214,7 +214,9 @@ jobs:
           node scripts/parent-local-stack.mjs start
           node scripts/parent-local-stack.mjs reset
 
-      - name: Verify native parent grants, RLS, transactions and concurrency
+      - name: Verify native parent grants, RLS, transactions and 2000 queued requests
+        env:
+          CASELINK_PARENT_TEST_QUEUE_LOAD: "1"
         run: npm run parent:test:db
 
       - name: Install the headless account-flow browser

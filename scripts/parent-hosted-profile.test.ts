@@ -13,6 +13,15 @@ const paths: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const path of paths.splice(0)) rmSync(path, { recursive: true, force: true }); });
 function directory() { const path = mkdtempSync(join(tmpdir(), "caselink-hosted-test-")); chmodSync(path, 0o700); paths.push(path); return realpathSync(path); }
 describe("hosted single-service profiles", () => {
+  it("only accepts an explicit bounded number of worker connections", () => {
+    const ambient = { CASELINK_PARENT_WORKER_CONCURRENCY: "4", NODE_ENV: "production" as const };
+    expect(hostedChildEnvironment(parseHostedProfile(worker, now), ambient).CASELINK_PARENT_WORKER_CONCURRENCY).toBe("1");
+    for (const concurrency of [1, 2, 3, 4])
+      expect(hostedChildEnvironment(parseHostedProfile({ ...worker, concurrency }, now)).CASELINK_PARENT_WORKER_CONCURRENCY).toBe(String(concurrency));
+    for (const concurrency of [-1, 0, 1.5, "2", 5, null])
+      expect(() => parseHostedProfile({ ...worker, concurrency }, now)).toThrow();
+    expect(() => parseHostedProfile({ ...web, concurrency: 4 }, now)).toThrow();
+  });
   it("fails closed without enablement and the separate real-data gate", () => {
     for (const delta of [{ enabled: false }, { enabled: undefined }, { realDataApproved: false }, { realDataApproved: undefined }]) expect(() => parseHostedProfile({ ...web, ...delta }, now)).toThrow();
   });
